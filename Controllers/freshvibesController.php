@@ -224,8 +224,11 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		];
 
 		foreach ($defaults as $key => $value) {
-			$storedValue = $userConf->param($key);
-
+			if (is_bool($value)) {
+				$storedValue = $userConf->attributeBool($key);
+			} else {
+				$storedValue = $userConf->attributeString($key);
+			}
 
 			if (!$userConf->hasParam($key) || $storedValue === null) {
 				// Condition 1: Key is missing or its value is null. Set the default.
@@ -260,7 +263,7 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 			];
 
 			foreach ($feedDefaults as $key => $value) {
-				if (!$userConf->hasParam($key) || $userConf->param($key) === null) {
+				if (!$userConf->hasParam($key) || $userConf->attributeString($key) === null) {
 					$userConf->_attribute($key, $value);
 					$configChanged = true;
 				}
