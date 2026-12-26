@@ -356,28 +356,13 @@ $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSO
 					$icon_path = PUBLIC_PATH . '/themes/icons/configure.svg';
 					if (is_readable($icon_path)) {
 						$svg = file_get_contents($icon_path);
-						// Hack to remove styling and positioning of configure icon to be able to recolor and center it
+						// Drop inline styles and the fixed size, so the stylesheet controls both. The icon keeps its own
+						// transform: FreshRSS 1.30.1 moved it from the group to the path, and it already maps the
+						// drawing onto the 16×16 box.
 						$svg = preg_replace(
-							[
-								'/\sstyle="[^"]*"/',         // kill style=""
-								'/\s(width|height)="[^"]*"/', // kill width/height
-								'/<g[^>]*transform="[^"]*"([^>]*)>/', // un-wrap the group
-							],
-							[
-								'',
-								'',
-								'<g$1>',
-							],
+							['/\sstyle="[^"]*"/', '/<svg[^>]*>/'],
+							['', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'],
 							$svg
-						);
-
-						// inject the *real* viewBox that matches that 16×16 crop
-						// (we know the transform was "-441,-401" on a 16×16 box)
-						$svg = preg_replace(
-							'/<svg([^>]*)>/',
-							'<svg$1 viewBox="441 401 16 16" preserveAspectRatio="xMidYMid meet">',
-							$svg,
-							1
 						);
 						echo $svg;
 					} else {
