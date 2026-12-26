@@ -196,6 +196,29 @@ final class RequestContractTest extends TestCase {
 		);
 	}
 
+	// ------------------------------------------------- FreshRSS 1.31.1 action names
+
+	/**
+	 * PHP method names are case-insensitive, but since 1.31.1 `Minz_Dispatcher::launchAction()`
+	 * compares the requested action with the declared method name exactly. `a=getlayout` then
+	 * answers 404 and the dashboard does not load.
+	 */
+	public function testActionUrlsMatchTheDeclaredMethodNamesExactly(): void {
+		$controller = self::controllerSource();
+		$view = file_get_contents(__DIR__ . '/../views/freshvibes/index.phtml');
+		self::assertIsString($view);
+
+		preg_match_all('/function (\w+)Action\(/', $controller, $declared);
+		preg_match_all(
+			'/\'c\' => (?:\$controllerParam|FreshVibesViewExtension::CONTROLLER_NAME_BASE),\s*\'a\' => \'(\w+)\'/',
+			$controller . $view,
+			$requested
+		);
+
+		self::assertContains('getLayout', $requested[1]);
+		self::assertSame([], array_values(array_diff($requested[1], $declared[1])));
+	}
+
 	public function testTheControllerHasADedicatedPersistenceFailurePath(): void {
 		self::assertStringContainsString('private function failWithPersistenceError(', self::controllerSource());
 	}

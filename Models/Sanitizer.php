@@ -334,25 +334,23 @@ final class Sanitizer {
 
 	/** Spec-compliant HTML5 parse, used on PHP 8.4 and later. Null when unavailable or unparsable. */
 	private static function loadFragmentHtml5(string $html): ?object {
-		$factory = self::HTML5_DOCUMENT_CLASS . '::createFromString';
-		if (!class_exists(self::HTML5_DOCUMENT_CLASS) || !is_callable($factory)) {
+		// The version check matters: FreshRSS 1.31 declares a polyfill under the same name on older
+		// runtimes. It wraps libxml, so it is not the HTML5 parser wanted here, and it raises a
+		// warning for the encoding argument below.
+		if (PHP_VERSION_ID < 80400 || !class_exists(self::HTML5_DOCUMENT_CLASS)) {
 			return null;
 		}
+		$factory = self::HTML5_DOCUMENT_CLASS . '::createFromString';
 
 		try {
 			// Nothing is appended after the fragment. A raw-text element such as `<plaintext>` or
 			// `<xmp>` runs to the end of the input, so any closing tag written after it would be
 			// swallowed and re-emitted as visible text in the excerpt.
 			$doc = $factory('<!DOCTYPE html><body>' . $html, LIBXML_NOERROR, 'UTF-8');
+			return $doc->getElementsByTagName('body')->item(0);
 		} catch (\Throwable $e) {
 			return null;
 		}
-
-		if (!is_object($doc)) {
-			return null;
-		}
-		$body = $doc->body;
-		return is_object($body) ? $body : null;
 	}
 
 	/** libxml HTML4 parse, used when the HTML5 parser is unavailable. */
