@@ -55,28 +55,8 @@
 	transform: translateY(-1px);
 }
 
-.freshvibes-view[data-animations="enabled"] .freshvibes-container-content li.entry-item {
-	transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
-}
-
-.freshvibes-view[data-animations="enabled"] .entry-item:hover {
-	transform: scale(1.01);
-}
-
-.freshvibes-view[data-animations="enabled"] .freshvibes-container.display-compact .entry-item:hover,
-.freshvibes-view[data-animations="enabled"] .freshvibes-container.display-detailed .entry-item:hover {
-	transform: translateY(-2px);
-	box-shadow: var(--freshvibes-box-shadow);
-	z-index: 5;
-	/* Ensures the shadow appears above the next item */
-}
-
 .freshvibes-view[data-animations="enabled"] .fv-modal-close:hover {
 	transform: rotate(90deg);
-}
-
-.freshvibes-view[data-animations="enabled"] .entry-actions {
-	transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .freshvibes-view[data-animations="enabled"] .tab-settings-menu {
@@ -97,6 +77,12 @@
 
 .freshvibes-view[data-animations="disabled"] {
 	--freshvibes-transition-duration: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.freshvibes-view {
+		--freshvibes-transition-duration: 0s;
+	}
 }
 
 /* Collapse or hide empty containers*/
@@ -923,7 +909,6 @@ input[type="color"] {
 
 .entry-link:hover {
 	text-decoration: none;
-	background-color: var(--freshvibes-background-secondary);
 	color: var(--freshvibes-text-primary);
 }
 
@@ -934,7 +919,7 @@ input[type="color"] {
 /* Display Modes */
 .freshvibes-container.display-compact .entry-item,
 .freshvibes-container.display-detailed .entry-item {
-	padding: 0px 0;
+	padding: 2px 0 4px;
 	display: block;
 }
 
@@ -1012,61 +997,102 @@ input[type="color"] {
 	margin-top: 0.15em;
 }
 
-/* Hover styles for new layouts */
-.freshvibes-container.display-compact .entry-item:hover,
-.freshvibes-container.display-detailed .entry-item:hover {
-	background-color: var(--freshvibes-background-secondary);
-	outline: 1px solid var(--freshvibes-border-color);
-	/* Adds a crisp edge without affecting layout */
-	outline-offset: -1px;
+/* Hover highlight. Drawn behind the entry and slightly wider than it, so the text gets some room
+   without moving. The translucent grey works on light and dark themes alike. */
+.freshvibes-container-content li.entry-item {
+	isolation: isolate;
+}
+
+.entry-item::before {
+	content: "";
+	position: absolute;
+	inset: 0 -8px;
+	z-index: -1;
+	border-radius: 6px;
+	background-color: rgba(128, 128, 128, 0.14);
+	opacity: 0;
+	transition: opacity var(--freshvibes-transition-duration) ease;
+	pointer-events: none;
+}
+
+.entry-item:hover::before {
+	opacity: 1;
+}
+
+/* Separate rule: browsers without :has() would otherwise drop the hover rule too. */
+.entry-item:has(:focus-visible)::before {
+	opacity: 1;
+}
+
+/* Windows high contrast mode removes background colors. */
+@media (forced-colors: active) {
+	.entry-item::before {
+		border: 1px solid Highlight;
+	}
 }
 
 /* Entry Actions */
 .entry-actions {
 	position: absolute;
-	right: -60px;
+	right: 0;
 	top: 50%;
 	transform: translateY(-50%);
 	display: flex;
 	gap: 4px;
-	opacity: 0;
 	z-index: 10;
-}
-
-.entry-item:hover .entry-actions {
-	opacity: 1;
-	right: 8px;
-}
-
-.freshvibes-container.display-compact .entry-actions,
-.freshvibes-container.display-detailed .entry-actions {
-	right: -48px;
-}
-
-.freshvibes-container.display-compact .entry-item:hover .entry-actions,
-.freshvibes-container.display-detailed .entry-item:hover .entry-actions {
-	right: 12px;
+	pointer-events: none;
 }
 
 .entry-action-btn {
-	padding: 4px 8px;
-	background: rgba(var(--frss-background-color-middle, 240, 240, 240), 0.9);
+	min-width: 30px;
+	padding: 2px 6px;
+	background: var(--freshvibes-background-primary);
 	display: flex;
 	font-size: 0.9em;
 	border: 1px solid var(--freshvibes-border-color);
-	border-radius: var(--freshvibes-border-radius);
-	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-	backdrop-filter: blur(8px);
+	border-radius: 6px;
 	cursor: pointer;
-	transition: all var(--freshvibes-transition-duration) ease;
+	transition: opacity var(--freshvibes-transition-duration) ease, transform var(--freshvibes-transition-duration) ease,
+		visibility var(--freshvibes-transition-duration), border-color var(--freshvibes-transition-duration) ease;
 	align-items: center;
-	gap: 4px;
+	justify-content: center;
+	pointer-events: auto;
 }
 
 .entry-action-btn:hover {
-	background: var(--frss-background-color-middle, #eee);
-	color: white;
-	border-color: var(--frss-background-color-middle, #eee);
+	border-color: var(--freshvibes-text-secondary);
+}
+
+/* Buttons shown on hover. Hidden ones must not be clickable: a tap on a touch screen would hit them. */
+.entry-action-btn:not(.is-pinned) {
+	visibility: hidden;
+	opacity: 0;
+	transform: translateX(6px);
+}
+
+.entry-item:hover .entry-action-btn:not(.is-pinned) {
+	visibility: visible;
+	opacity: 1;
+	transform: none;
+}
+
+.entry-item:has(:focus-visible) .entry-action-btn:not(.is-pinned) {
+	visibility: visible;
+	opacity: 1;
+	transform: none;
+}
+
+/* In tiny mode these buttons take the place of the date instead of covering half of it. */
+.entry-main + .entry-date {
+	transition: opacity var(--freshvibes-transition-duration) ease;
+}
+
+.entry-item:hover:has(.entry-action-btn:not(.is-pinned)) .entry-main + .entry-date {
+	opacity: 0;
+}
+
+.entry-item:has(:focus-visible):has(.entry-action-btn:not(.is-pinned)) .entry-main + .entry-date {
+	opacity: 0;
 }
 
 .entry-action-btn img {
@@ -1085,29 +1111,9 @@ input[type="color"] {
 	padding-right: 70px;
 }
 
-.freshvibes-view:not([data-pinned-actions="0"]) .freshvibes-container .entry-item .entry-actions {
-	opacity: 1;
-	right: 0;
-}
-
 .entry-action-btn.is-pinned {
 	/* Outermost, so a button that appears on hover slides in beside it. */
 	order: 1;
-	min-width: 30px;
-	padding: 2px 6px;
-	justify-content: center;
-	box-shadow: none;
-}
-
-.freshvibes-view:not([data-pinned-actions="0"]) .entry-action-btn:not(.is-pinned) {
-	padding: 2px 6px;
-	opacity: 0;
-	transform: translateX(8px);
-}
-
-.freshvibes-view:not([data-pinned-actions="0"]) .entry-item:hover .entry-action-btn:not(.is-pinned) {
-	opacity: 1;
-	transform: none;
 }
 
 /* Action button states */
@@ -1160,15 +1166,15 @@ input[type="color"] {
 }
 
 /* Read/Unread states */
-.entry-item:hover {
-	background-color: var(--freshvibes-background-secondary);
+.entry-item.read {
 	color: var(--freshvibes-text-primary);
-	text-decoration: none;
 }
 
-.entry-item.read {
+/* Dim the text only, so the buttons stay readable and opaque. */
+.entry-item.read .entry-link,
+.entry-item.read .entry-excerpt,
+.entry-item.read .entry-header > .entry-date {
 	opacity: 0.6;
-	color: var(--freshvibes-text-primary);
 }
 
 .entry-item:not(.read) .entry-title {
@@ -2008,9 +2014,19 @@ input[type="color"] {
 		min-width: 0;
 	}
 
-	.entry-main .entry-title {
+	.freshvibes-container .entry-main .entry-title {
+		width: auto;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	/* The snippet only gets the room the title leaves. */
+	.entry-main .entry-snippet {
+		flex: 1 1 0;
+	}
+
+	.entry-main + .entry-date {
+		margin-left: auto;
 	}
 
 	.entry-title {
