@@ -19,6 +19,7 @@
 	--freshvibes-background-secondary: var(--background-color-grey, var(--dropdown-bg, var(--background-color-light-shadowed, var(--background-color-middle, var(--frss-background-color-middle, #f6f6f6)))));
 	--freshvibes-background-hover: var(--background-color-hover, var(--background-color-dark, var(--light-bg, var(--background-color-light-shadowed, #f0f0f0))));
 	--freshvibes-background-active: var(--background-color-dark, var(--accent-bg, var(--frss-background-color-dark, #333)));
+	--freshvibes-background-container: var(--background-color-white, var(--frss-background-color-light, var(--freshvibes-background-primary)));
 
 	/* Text colors */
 	--freshvibes-text-primary: var(--font-color, var(--font-color-middle, var(--text-default, var(--frss-font-color-dark, var(--accent, #111)))));
@@ -53,6 +54,23 @@
 /* Animations */
 .freshvibes-view[data-animations="enabled"] .freshvibes-tab:hover {
 	transform: translateY(-1px);
+}
+
+/* The text of a hovered entry slides away from the accent bar. */
+@media (prefers-reduced-motion: no-preference) {
+	.freshvibes-view[data-animations="enabled"] .entry-title,
+	.freshvibes-view[data-animations="enabled"] .entry-snippet,
+	.freshvibes-view[data-animations="enabled"] .entry-excerpt {
+		position: relative;
+		left: 0;
+		transition: left 0.2s ease;
+	}
+
+	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-title,
+	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-snippet,
+	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-excerpt {
+		left: 4px;
+	}
 }
 
 .freshvibes-view[data-animations="enabled"] .fv-modal-close:hover {
@@ -567,7 +585,7 @@ input[type="color"] {
 
 .freshvibes-container {
 	border: 1px solid var(--freshvibes-border-shadow);
-	background-color: var(--background-color-white, var(--frss-background-color-light, var(--freshvibes-background-primary)));
+	background-color: var(--freshvibes-background-container);
 	border-radius: var(--freshvibes-border-radius);
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 	position: relative;
@@ -997,8 +1015,8 @@ input[type="color"] {
 	margin-top: 0.15em;
 }
 
-/* Hover highlight. Drawn behind the entry and slightly wider than it, so the text gets some room
-   without moving. The translucent grey works on light and dark themes alike. */
+/* Hover highlight: runs from edge to edge of the feed container (which has 12px padding), with a bar
+   in the accent color. The translucent grey works on light and dark themes alike. */
 .freshvibes-container-content li.entry-item {
 	isolation: isolate;
 }
@@ -1006,10 +1024,10 @@ input[type="color"] {
 .entry-item::before {
 	content: "";
 	position: absolute;
-	inset: 0 -8px;
+	inset: 0 -12px;
 	z-index: -1;
-	border-radius: 6px;
-	background-color: rgba(128, 128, 128, 0.14);
+	background-color: rgba(128, 128, 128, 0.2);
+	box-shadow: inset 3px 0 0 var(--freshvibes-accent-primary);
 	opacity: 0;
 	transition: opacity var(--freshvibes-transition-duration) ease;
 	pointer-events: none;
@@ -1043,24 +1061,25 @@ input[type="color"] {
 	pointer-events: none;
 }
 
+/* Opaque, in the colors of the feed container, so the buttons stand out from the highlighted entry. */
 .entry-action-btn {
-	min-width: 30px;
-	padding: 2px 6px;
-	background: var(--freshvibes-background-primary);
+	padding: 3px 6px;
+	background: var(--freshvibes-background-container);
 	display: flex;
-	font-size: 0.9em;
-	border: 1px solid var(--freshvibes-border-color);
-	border-radius: 6px;
+	color: var(--freshvibes-text-primary);
+	border: 1px solid var(--freshvibes-text-secondary);
+	border-radius: var(--freshvibes-border-radius);
 	cursor: pointer;
 	transition: opacity var(--freshvibes-transition-duration) ease, transform var(--freshvibes-transition-duration) ease,
-		visibility var(--freshvibes-transition-duration), border-color var(--freshvibes-transition-duration) ease;
+		visibility var(--freshvibes-transition-duration), background-color var(--freshvibes-transition-duration) ease;
 	align-items: center;
 	justify-content: center;
 	pointer-events: auto;
 }
 
 .entry-action-btn:hover {
-	border-color: var(--freshvibes-text-secondary);
+	background: var(--freshvibes-text-primary);
+	color: var(--freshvibes-background-container);
 }
 
 /* Buttons shown on hover. Hidden ones must not be clickable: a tap on a touch screen would hit them. */
@@ -1095,10 +1114,22 @@ input[type="color"] {
 	opacity: 0;
 }
 
-.entry-action-btn img {
+.entry-action-btn svg {
+	display: block;
 	width: 16px;
 	height: 16px;
-	vertical-align: middle;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+}
+
+.entry-action-btn .action-icon-star svg {
+	fill: currentColor;
+}
+
+.entry-action-btn:not(:hover) .action-icon-star svg {
+	color: var(--freshvibes-favorite-color);
 }
 
 /* Buttons set to "always show": the entry reserves their width so they never cover its text. */
@@ -1628,12 +1659,6 @@ input[type="color"] {
 }
 
 /* Dark mode support for specific components */
-
-@media (prefers-color-scheme: dark) {
-	.entry-action-btn {
-		background: rgba(var(--frss-background-color-middle, 60, 60, 60), 0.9);
-	}
-}
 
 /* Custom color classes */
 .freshvibes-container-header.has-custom-color .feed-unread-badge {
