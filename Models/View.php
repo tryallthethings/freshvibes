@@ -40,6 +40,8 @@ final class View extends \Minz_View {
 	public int $refreshInterval;
 	public string $dateMode;
 	public string $entryClickMode;
+	public string $readButtonMode;
+	public string $favoriteButtonMode;
 	public string $feedUrl;
 	public string $refreshFeedsUrl;
 	public string $getLayoutUrl;

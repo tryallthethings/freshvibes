@@ -177,6 +177,8 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$this->view->categories = FreshRSS_Context::categories();
 		$this->view->confirmTabDelete = $userConf->attributeBool(FreshVibesViewExtension::CONFIRM_TAB_DELETE_CONFIG_KEY);
 		$this->view->entryClickMode = $userConf->attributeString(FreshVibesViewExtension::ENTRY_CLICK_MODE_CONFIG_KEY);
+		$this->view->readButtonMode = FreshVibesViewExtension::entryButtonMode(FreshVibesViewExtension::READ_BUTTON_CONFIG_KEY);
+		$this->view->favoriteButtonMode = FreshVibesViewExtension::entryButtonMode(FreshVibesViewExtension::FAVORITE_BUTTON_CONFIG_KEY);
 		$this->view->dateMode = $userConf->attributeString(FreshVibesViewExtension::DATE_MODE_CONFIG_KEY);
 		$this->view->confirmMarkRead = $userConf->attributeBool(FreshVibesViewExtension::CONFIRM_MARK_READ_CONFIG_KEY);
 		$this->view->feedSettingsUrl = Minz_Url::display() . '?c=subscription&a=feed&id=';

@@ -47,7 +47,7 @@ With the recent shutdown of Netvibes, I was looking for an alternative. FreshRSS
     - Multiple font sizes for each feed
     - Custom header colors for each feed
     - Different feed entry display modes (tiny, compact, detailed), relative and absolute feed entry post date / time option
-    - Mark feed entries read / unread and favorite them via mouseover menu
+    - Mark feed entries read / unread and favorite them via buttons shown on hover, always or never
  
 <img src="https://github.com/user-attachments/assets/2e0ad702-6657-4f7b-a514-322ed66032ce" width="400px" alt="Feed customization options screenshot">
 
@@ -116,6 +116,7 @@ Find these settings under **Configuration** → **Extensions** → **Fresh Vibes
 - **Auto-refresh** turns automatic updates on or off.
 - **Refresh Interval** accepts 1 to 1,440 minutes and defaults to 15 minutes.
 - **Maximum articles for "Unlimited" feeds** is empty by default, so those feeds load every stored article. Set 50 to 5,000 if your dashboard is slow or fails to load.
+- **"Mark as read" button** and **"Favorite" button** can each be shown always, on hover (default) or never.
 - **Date Format** controls how dates appear. The default is `Y-m-d H:i`.
 
 Older clients can continue using the `refreshfeeds` JSON endpoint. It applies the same article and excerpt limits as the dashboard.

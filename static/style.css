@@ -1075,6 +1075,41 @@ input[type="color"] {
 	vertical-align: middle;
 }
 
+/* Buttons set to "always show": the entry reserves their width so they never cover its text. */
+.freshvibes-view:not([data-pinned-actions="0"]) .freshvibes-container-content li.entry-item {
+	min-height: 24px;
+	padding-right: 36px;
+}
+
+.freshvibes-view[data-pinned-actions="2"] .freshvibes-container-content li.entry-item {
+	padding-right: 70px;
+}
+
+.freshvibes-view:not([data-pinned-actions="0"]) .freshvibes-container .entry-item .entry-actions {
+	opacity: 1;
+	right: 0;
+}
+
+.entry-action-btn.is-pinned {
+	/* Outermost, so a button that appears on hover slides in beside it. */
+	order: 1;
+	min-width: 30px;
+	padding: 2px 6px;
+	justify-content: center;
+	box-shadow: none;
+}
+
+.freshvibes-view:not([data-pinned-actions="0"]) .entry-action-btn:not(.is-pinned) {
+	padding: 2px 6px;
+	opacity: 0;
+	transform: translateX(8px);
+}
+
+.freshvibes-view:not([data-pinned-actions="0"]) .entry-item:hover .entry-action-btn:not(.is-pinned) {
+	opacity: 1;
+	transform: none;
+}
+
 /* Action button states */
 .entry-action-btn .action-icon-read {
 	display: none;
@@ -1966,6 +2001,16 @@ input[type="color"] {
 
 	.entry-main {
 		display: contents;
+	}
+
+	/* Truncate long titles instead of pushing the date and any pinned buttons out of view. */
+	.freshvibes-container .entry-link {
+		min-width: 0;
+	}
+
+	.entry-main .entry-title {
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.entry-title {
