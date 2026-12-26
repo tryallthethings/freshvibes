@@ -41,6 +41,23 @@ That runs, in order: `php-lint`, `phtml-lint`, `phpcs`, `phpstan`, `phpunit`, `j
 These are PHP and Node tests. They cannot substitute for checking sanitizer output in a real
 browser, since PHP's DOM parser and a browser's HTML parser are not the same.
 
+## Checking theme changes
+
+FreshVibes samples a FreshRSS article row (`.flux`), a link and an input. Keep the color
+rules shared across themes. The page supplies the background when the row is transparent.
+
+Use a test account with read, unread and starred articles, an empty feed and at least two tabs.
+For each theme in FreshRSS Display settings, check both browser color preferences with automatic
+dark mode enabled. Then disable automatic dark mode while the browser still prefers dark.
+
+- Open the first tab's settings over the articles and hover inside it. Check the opaque background,
+  column selection, icon picker and reset control on desktop and a narrow screen.
+- Check the feed editor, height picker, bulk settings and article preview. Check the counts,
+  settings gear and entry actions on both default and custom backgrounds.
+- Switch the browser preference without reloading. Default swatches should follow the theme.
+  Custom colors should survive a reload, a feed resize and a bulk change to another setting.
+  Reset a custom color and check that it follows the theme again.
+
 ## Supported PHP versions
 
 The declared minimum is PHP 8.1, matching FreshRSS's own. CI runs 8.1 through 8.5 because the

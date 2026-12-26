@@ -177,10 +177,10 @@ $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSO
 								</div>
 							</div>
 							<div class="bulk-actions">
-								<button type="button" class="btn btn-primary" id="apply-bulk-feed-settings">
+								<button type="button" class="btn btn-important" id="apply-bulk-feed-settings">
 									<?= _t('ext.FreshVibesView.apply', 'Apply') ?>
 								</button>
-								<button type="button" class="btn btn-danger" id="reset-all-feed-settings">
+								<button type="button" class="btn btn-attention" id="reset-all-feed-settings">
 									<?= _t('ext.FreshVibesView.reset_all_feeds', 'Reset All Feed Settings') ?>
 								</button>
 							</div>
@@ -209,10 +209,10 @@ $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSO
 								</div>
 							</div>
 							<div class="bulk-actions">
-								<button type="button" class="btn btn-primary" id="apply-bulk-tab-settings">
+								<button type="button" class="btn btn-important" id="apply-bulk-tab-settings">
 									<?= _t('ext.FreshVibesView.apply', 'Apply') ?>
 								</button>
-								<button type="button" class="btn btn-danger" id="reset-all-tab-settings">
+								<button type="button" class="btn btn-attention" id="reset-all-tab-settings">
 									<?= _t('ext.FreshVibesView.reset_all_tabs', 'Reset All Tab Settings') ?>
 								</button>
 							</div>
@@ -302,7 +302,7 @@ $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSO
 					<input type="color" class="color-picker tab-bg-color-input" />
 					<button type="button" class="color-reset" title="Reset">↺</button>
 				</div>
-				<button type="button" class="btn btn-danger tab-action-delete"><?= _t('ext.FreshVibesView.delete_tab', 'Delete tab'); ?></button>
+				<button type="button" class="btn btn-attention tab-action-delete"><?= _t('ext.FreshVibesView.delete_tab', 'Delete tab'); ?></button>
 			</div>
 		</div>
 </template>

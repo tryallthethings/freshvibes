@@ -15,46 +15,31 @@
 	--freshvibes-entry-transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 	--freshvibes-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 
-	/* Color mappings with fallbacks */
-	--freshvibes-background-primary: var(--background-color-dark, var(--background-color-light, var(--main-background, var(--frss-background-color, #fff))));
-	--freshvibes-background-secondary: var(--background-color-grey, var(--dropdown-bg, var(--background-color-light-shadowed, var(--background-color-middle, var(--frss-background-color-middle, #f6f6f6)))));
-	--freshvibes-background-hover: var(--background-color-hover, var(--background-color-dark, var(--light-bg, var(--background-color-light-shadowed, #f0f0f0))));
-	--freshvibes-background-active: var(--background-color-dark, var(--accent-bg, var(--frss-background-color-dark, #333)));
-	--freshvibes-background-container: var(--background-color-white, var(--frss-background-color-light, var(--freshvibes-background-primary)));
-
-	/* Text colors */
-	--freshvibes-text-primary: var(--font-color, var(--font-color-middle, var(--text-default, var(--frss-font-color-dark, var(--accent, #111)))));
-	--freshvibes-text-secondary: var(--font-color-grey, var(--font-color-middle, var(--text-accent, var(--frss-font-color-grey-dark, #666))));
-	--freshvibes-text-light: var(--font-color-light, var(--text-accent, var(--frss-font-color-light, #fff)));
-
-	/* Border colors */
-	--freshvibes-border-color: var(--border-color, var(--accent-border, var(--dark-border-color, var(--frss-border-color, #ddd))));
-	--freshvibes-border-shadow: var(--border-color-shadow-side, var(--border-elements, var(--dark-border-color, var(--border-color, #ccc))));
-
-	/* Accent colors */
-	--freshvibes-accent-primary: var(--contrast-background-color, var(--accent, var(--link-color, var(--font-color-link, #2980b9))));
-	--freshvibes-accent-hover: var(--contrast-background-color-hover, var(--highlight, var(--link-color-hover, #0062be)));
-	--freshvibes-accent-active: var(--contrast-background-color-active, var(--accent, #0062be));
-
-	/* Special colors */
-	--freshvibes-unread-color: var(--unread-article-border-color, var(--border-color-unread, #ff5300));
+	/* The dashboard reads the active theme's article, form and link colors.
+	   Keep an opaque base even when a theme supplies no colors of its own. */
+	--freshvibes-background-primary: var(--frss-background-color, #fff);
+	--freshvibes-text-primary: var(--frss-font-color-dark, #111);
+	--freshvibes-text-secondary: var(--freshvibes-text-primary);
+	--freshvibes-accent-primary: var(--freshvibes-text-primary);
+	--freshvibes-background-secondary: var(--freshvibes-background-primary);
+	--freshvibes-background-hover: var(--freshvibes-background-primary);
+	--freshvibes-border-color: var(--frss-border-color, #999);
 	--freshvibes-favorite-color: var(--favorite-article-border-color, var(--border-color-favorite, #ffc300));
-	--freshvibes-error-color: var(--error-feed-color, var(--font-color-error, var(--frss-font-color-error, var(--red, #bd362f))));
-	--freshvibes-error-color-hover: var(--alert-error-border-color, var(--attention-background-color-active, var(--frss-font-color-error, var(--font-color-error, #c9302c))));
-	--freshvibes-highlight-background: var(--accent-bg, var(--background-color-hover, #effcfd));
+}
 
-	/* Button colors */
-	--freshvibes-button-text: var(--font-color, var(--font-color-grey, var(--frss-font-color-dark, #111)));
-	--freshvibes-button-bg: var(--background-color-light, var(--accent-bg, #fff));
-	--freshvibes-button-hover: var(--background-color-grey, var(--dropdown-bg, #f0f0f0));
-	--freshvibes-button-active: var(--background-color-grey-button-active, var(--background-color-dark, var(--accent-bg, #eee)));
-	--freshvibes-button-important-bg: var(--background-color-button-important, var(--contrast-background-color, var(--accent, #5cb85c)));
-	--freshvibes-button-important-hover: var(--background-color-button-important-hover, var(--contrast-background-color-hover, var(--accent, #47a447)));
+@supports (color: color-mix(in srgb, black, white)) {
+	:root {
+		--freshvibes-background-secondary: color-mix(in srgb, var(--freshvibes-background-primary) 95%, var(--freshvibes-text-primary));
+		--freshvibes-background-hover: color-mix(in srgb, var(--freshvibes-background-primary) 88%, var(--freshvibes-text-primary));
+		--freshvibes-border-color: color-mix(in srgb, var(--freshvibes-background-primary) 78%, var(--freshvibes-text-primary));
+	}
 }
 
 /* Animations */
-.freshvibes-view[data-animations="enabled"] .freshvibes-tab:hover {
-	transform: translateY(-1px);
+@media (min-width: 601px) {
+	.freshvibes-view[data-animations="enabled"] .freshvibes-tab:hover {
+		transform: translateY(-1px);
+	}
 }
 
 /* The text of a hovered entry slides away from the accent bar. */
@@ -156,9 +141,9 @@
 }
 
 .section-unread-count.clickable:hover {
-	background-color: var(--freshvibes-accent-primary);
-	color: var(--freshvibes-text-light);
-	border-color: var(--freshvibes-accent-primary);
+	background-color: var(--freshvibes-text-primary);
+	color: var(--freshvibes-background-primary);
+	border-color: var(--freshvibes-text-primary);
 }
 
 .section-settings {
@@ -223,19 +208,6 @@
 	min-height: 20px;
 }
 
-/* Dark mode support */
-
-@media (prefers-color-scheme: dark) {
-	:root.darkMode_auto {
-
-		--freshvibes-background-primary: var(--background-color-dark, var(--background-color-light, var(--frss-background-color, #111)));
-		--freshvibes-background-secondary: var(--background-color-grey, var(--background-color-middle, var(--frss-background-color-middle, #1f1f1f)));
-		--freshvibes-background-hover: var(--background-color-hover, var(--dark-background-color-blue, #212227));
-		--freshvibes-text-primary: var(--font-color-light, var(--accent, var(--font-color, var(--frss-font-color-dark, #ccc))));
-		--freshvibes-text-secondary: var(--font-color-light, var(--font-color-grey, var(--frss-font-color-grey-dark, #aaa)));
-	}
-}
-
 /* ========================================
    GENERAL STYLES
    ======================================== */
@@ -281,7 +253,7 @@
 .freshvibes-tab {
 	padding: 8px 15px;
 	display: flex;
-	color: var(--tab-font-color, var(--freshvibes-button-text));
+	color: var(--tab-font-color, var(--freshvibes-text-primary));
 	border: 1px solid transparent;
 	border-bottom: none;
 	border-radius: var(--freshvibes-border-radius) var(--freshvibes-border-radius) 0 0;
@@ -293,12 +265,12 @@
 	text-align: center;
 	flex: 0 1 auto;
 	gap: 8px;
-	background-color: var(--tab-bg-color, var(--background-color-grey, var(--freshvibes-background-secondary)));
+	background-color: var(--tab-bg-color, var(--freshvibes-background-secondary));
 	transition: all var(--freshvibes-transition-duration) ease;
 }
 
 .freshvibes-tab:hover {
-	filter: brightness(1.1);
+	border-color: var(--freshvibes-accent-primary);
 }
 
 .freshvibes-tab.active {
@@ -351,21 +323,15 @@
 	flex: 0 1 auto;
 }
 
-.tab-add-button:hover {
-	background-color: var(--freshvibes-accent-primary);
-	border-color: var(--freshvibes-accent-primary);
-	color: var(--freshvibes-text-light);
+.tab-add-button:hover,
+.tab-bulk-button:hover {
+	background-color: var(--freshvibes-text-primary);
+	border-color: var(--freshvibes-text-primary);
+	color: var(--freshvibes-background-primary);
 }
 
 .tab-bulk-button {
-	background-color: var(--freshvibes-error-color);
-	color: var(--freshvibes-text-light);
 	min-height: 34px;
-}
-
-.tab-bulk-button:hover {
-	background-color: var(--freshvibes-error-color-hover);
-	border-color: var(--freshvibes-error-color-hover);
 }
 
 /* Tab Settings */
@@ -376,7 +342,7 @@
 .tab-settings-button {
 	padding: 0 4px;
 	background: none;
-	color: var(--freshvibes-text-secondary);
+	color: inherit;
 	font-size: 1em;
 	border: none;
 	cursor: pointer;
@@ -385,11 +351,6 @@
 	font-weight: normal;
 	position: relative;
 	z-index: 2;
-}
-
-.freshvibes-tab:hover .tab-settings-button,
-.tab-settings-button:focus {
-	color: var(--freshvibes-text-primary);
 }
 
 /* Tab Settings Menu */
@@ -428,6 +389,7 @@
 }
 
 .tab-settings-menu label {
+	color: inherit;
 	font-size: 0.95em;
 	margin-bottom: 4px;
 }
@@ -460,7 +422,7 @@ input.tab-icon-input {
 	text-align: center;
 }
 
-input[type="color"] {
+.freshvibes-view input[type="color"] {
 	padding: 0;
 	width: 32px;
 	height: 32px;
@@ -480,6 +442,7 @@ input[type="color"] {
 
 .columns-selector button {
 	padding: 4px 8px;
+	background: var(--freshvibes-background-secondary);
 	color: var(--freshvibes-text-secondary);
 	border: 1px solid var(--freshvibes-border-color);
 	flex: 1;
@@ -487,40 +450,33 @@ input[type="color"] {
 	transition: all var(--freshvibes-transition-duration) ease;
 }
 
-.columns-selector button.active {
-	background-color: var(--freshvibes-background-active);
-	color: var(--freshvibes-accent-primary);
+.columns-selector button:hover {
 	border-color: var(--freshvibes-accent-primary);
+}
+
+.columns-selector button.active {
+	background: var(--freshvibes-text-primary);
+	color: var(--freshvibes-background-primary);
 	font-weight: bold;
 }
 
-/* Tab Actions */
-.tab-action-delete {
-	margin-top: 10px;
-	padding: 5px;
-	text-align: center;
-	background-color: var(--freshvibes-error-color);
-	color: var(--font-color-light, #fff);
-	border: none;
-	border-radius: var(--freshvibes-border-radius);
-	cursor: pointer;
-	transition: all var(--freshvibes-transition-duration) ease;
-}
-
-.tab-action-delete:hover {
-	background-color: var(--freshvibes-error-color-hover);
+.tab-settings-menu .tab-action-delete {
+	margin: 10px 0 0;
 }
 
 /* Icon Picker */
 .icon-picker {
 	padding: 5px;
+	color: var(--freshvibes-text-primary);
+	max-height: calc(100vh - 20px);
+	overflow-y: auto;
 	background: var(--freshvibes-background-primary);
 	display: none;
 	max-width: 200px;
 	border: 1px solid var(--freshvibes-border-color);
 	border-radius: var(--freshvibes-border-radius);
 	box-shadow: var(--freshvibes-box-shadow);
-	position: absolute;
+	position: fixed;
 	z-index: 1100;
 	flex-wrap: wrap;
 	gap: 2px;
@@ -587,8 +543,9 @@ input[type="color"] {
    ======================================== */
 
 .freshvibes-container {
-	border: 1px solid var(--freshvibes-border-shadow);
-	background-color: var(--freshvibes-background-container);
+	border: 1px solid var(--freshvibes-border-color);
+	background-color: var(--freshvibes-background-primary);
+	color: var(--freshvibes-text-primary);
 	border-radius: var(--freshvibes-border-radius);
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 	position: relative;
@@ -599,9 +556,9 @@ input[type="color"] {
 .freshvibes-container-header {
 	padding: 0px 12px;
 	display: flex;
-	color: var(--header-font-color, var(--freshvibes-button-text));
+	color: var(--header-font-color, var(--freshvibes-text-primary));
 	border-bottom: 1px solid var(--freshvibes-border-color);
-	background-color: var(--header-bg-color, var(--background-color-grey, var(--freshvibes-background-secondary)));
+	background-color: var(--header-bg-color, var(--freshvibes-background-secondary));
 	cursor: grab;
 	align-items: center;
 	gap: 8px;
@@ -627,7 +584,7 @@ input[type="color"] {
 }
 
 .feed-title-link:hover {
-	color: var(--freshvibes-accent-primary);
+	color: inherit;
 	text-decoration: underline;
 }
 
@@ -635,7 +592,7 @@ input[type="color"] {
 .feed-unread-badge,
 .tab-unread-count {
 	padding: 2px 8px;
-	color: var(--freshvibes-button-text);
+	color: var(--freshvibes-text-primary);
 	font-size: 0.85em;
 	border: 1px solid var(--freshvibes-border-color);
 	border-radius: calc(var(--freshvibes-border-radius) * 2);
@@ -660,10 +617,14 @@ input[type="color"] {
 }
 
 /* Badge color inversion for custom backgrounds */
-.freshvibes-container-header[style*="--header-bg-color"] .feed-unread-badge {
-	background-color: var(--header-bg-color, var(--freshvibes-background-secondary));
+.freshvibes-container-header.has-custom-color .feed-unread-badge {
+	color: var(--header-font-color);
+	background-color: transparent;
+	border-color: var(--header-font-color);
+}
+
+.freshvibes-container-header.has-custom-color .feed-settings-button {
 	color: var(--header-font-color, var(--freshvibes-text-primary));
-	border-color: var(--header-font-color, var(--freshvibes-text-primary));
 }
 
 .freshvibes-tab.has-custom-color .tab-unread-count {
@@ -674,9 +635,9 @@ input[type="color"] {
 
 .feed-unread-badge:hover,
 .tab-unread-count:hover {
-	background-color: var(--freshvibes-accent-primary);
-	color: var(--freshvibes-text-light);
-	border-color: var(--freshvibes-accent-primary);
+	background-color: var(--freshvibes-text-primary);
+	color: var(--freshvibes-background-primary);
+	border-color: var(--freshvibes-text-primary);
 }
 
 /* Feed Settings */
@@ -712,15 +673,22 @@ input[type="color"] {
 	height: 1.5rem;
 }
 
+.feed-settings-button svg path {
+	fill: currentColor;
+}
+
 /* Feed Settings Editor */
 .feed-settings-editor {
+	box-sizing: border-box;
+	max-height: calc(100vh - 20px);
+	overflow-y: auto;
 	padding: 10px 15px;
 	display: none;
 	max-width: 90vw;
 	width: max-content;
 	color: var(--freshvibes-text-primary);
 	font-size: 0.95em;
-	border: 1px solid var(--freshvibes-border-shadow);
+	border: 1px solid var(--freshvibes-border-color);
 	border-radius: var(--freshvibes-border-radius);
 	box-shadow: var(--freshvibes-box-shadow);
 	flex-direction: column;
@@ -732,10 +700,9 @@ input[type="color"] {
 	z-index: 50;
 }
 
-.feed-settings-editor,
 .feed-settings-editor label,
 .bulk-settings-section label {
-	color: var(--freshvibes-button-text);
+	color: var(--freshvibes-text-primary);
 }
 
 .freshvibes-container:has(.feed-settings-editor.active) {
@@ -798,7 +765,7 @@ input[type="color"] {
 
 .feed-move-to-list li button {
 	padding: 6px 12px;
-	background: var(--freshvibes-button-bg);
+	background: var(--freshvibes-background-secondary);
 	width: 100%;
 	color: var(--freshvibes-text-primary);
 	font-size: 0.95em;
@@ -810,7 +777,7 @@ input[type="color"] {
 }
 
 .feed-move-to-list li button:hover {
-	background-color: var(--freshvibes-button-hover);
+	background-color: var(--freshvibes-background-hover);
 	border-color: var(--freshvibes-accent-primary);
 	color: var(--freshvibes-text-primary);
 }
@@ -824,7 +791,7 @@ input[type="color"] {
 	overflow-y: auto;
 	overflow-x: hidden;
 	scrollbar-width: thin;
-	scrollbar-color: var(--frss-font-color-grey-light, #aaa) var(--freshvibes-background-secondary);
+	scrollbar-color: var(--freshvibes-text-secondary) var(--freshvibes-background-secondary);
 }
 
 /* Custom scrollbar styling */
@@ -838,13 +805,13 @@ input[type="color"] {
 }
 
 .freshvibes-container-content::-webkit-scrollbar-thumb {
-	background: var(--frss-font-color-grey-light, #aaa);
+	background: var(--freshvibes-text-secondary);
 	border: 1px solid var(--freshvibes-background-secondary);
 	border-radius: var(--freshvibes-border-radius);
 }
 
 .freshvibes-container-content::-webkit-scrollbar-thumb:hover {
-	background: var(--frss-font-color-grey-light, #888);
+	background: var(--freshvibes-text-primary);
 	filter: brightness(1.2);
 }
 
@@ -881,7 +848,7 @@ input[type="color"] {
 
 .entry-title {
 	font-weight: bold;
-	color: var(--font-color, var(--font-color-link-title, var(--freshvibes-text-primary)));
+	color: var(--freshvibes-text-primary);
 	vertical-align: middle;
 }
 
@@ -902,12 +869,6 @@ input[type="color"] {
 
 .entry-snippet:empty {
 	display: none;
-}
-
-.entry-date,
-.entry-excerpt,
-.entry-snippet {
-	color: var(--font-color-grey, var(--font-color-article, var(--freshvibes-text-secondary)));
 }
 
 .entry-date {
@@ -1069,7 +1030,7 @@ input[type="color"] {
 /* Opaque, in the colors of the feed container, so the buttons stand out from the highlighted entry. */
 .entry-action-btn {
 	padding: 3px 6px;
-	background: var(--freshvibes-background-container);
+	background: var(--freshvibes-background-primary);
 	display: flex;
 	color: var(--freshvibes-text-primary);
 	border: 1px solid var(--freshvibes-text-secondary);
@@ -1084,7 +1045,7 @@ input[type="color"] {
 
 .entry-action-btn:hover {
 	background: var(--freshvibes-text-primary);
-	color: var(--freshvibes-background-container);
+	color: var(--freshvibes-background-primary);
 }
 
 /* Buttons shown on hover. Without hover they must ignore the pointer: a tap on a touch screen could hit
@@ -1138,7 +1099,7 @@ input[type="color"] {
 }
 
 .entry-action-btn:not(:hover) .action-icon-unread svg {
-	color: #e74c3c; /* Same red as the FreshRSS icon */
+	color: var(--unread-article-border-color, var(--border-color-unread, #e74c3c));
 }
 
 .entry-action-btn:not(:hover) .action-icon-star svg {
@@ -1220,11 +1181,9 @@ input[type="color"] {
 	color: var(--freshvibes-text-primary);
 }
 
-/* Dim the text only, so the buttons stay readable and opaque. */
-.entry-item.read .entry-link,
-.entry-item.read .entry-excerpt,
-.entry-item.read .entry-header > .entry-date {
-	opacity: 0.6;
+.freshvibes-container .entry-item.read .entry-title {
+	font-weight: normal;
+	color: var(--freshvibes-text-secondary);
 }
 
 .entry-item:not(.read) .entry-title {
@@ -1281,7 +1240,7 @@ input[type="color"] {
 }
 
 .fv-modal-content {
-	background: var(--frss-background-color-middle, var(--freshvibes-background-primary));
+	background: var(--freshvibes-background-primary);
 	display: flex;
 	max-width: 800px;
 	width: 90%;
@@ -1315,7 +1274,7 @@ input[type="color"] {
 }
 
 .fv-modal-close:hover {
-	background-color: var(--freshvibes-background-active);
+	background-color: var(--freshvibes-background-primary);
 	color: var(--freshvibes-text-primary);
 }
 
@@ -1365,22 +1324,24 @@ input[type="color"] {
 
 .fv-modal-feed {
 	display: flex;
-	color: var(--freshvibes-accent-primary);
 	font-weight: 500;
-	text-decoration: none;
 	align-items: center;
 	gap: 4px;
 }
 
 .fv-modal-feed,
-.fv-modal-author {
-	color: var(--freshvibes-accent-primary) !important;
-	text-decoration: underline !important;
+.fv-modal-author,
+.fv-modal-excerpt a,
+.fv-modal-tag,
+.fv-native-settings-link {
+	color: var(--freshvibes-text-primary);
+	color: color-mix(in srgb, var(--freshvibes-accent-primary) 40%, var(--freshvibes-text-primary));
+	text-decoration: underline;
 }
 
 .fv-modal-feed:hover,
 .fv-modal-author:hover {
-	opacity: 0.8;
+	color: var(--freshvibes-text-primary);
 }
 
 .fv-modal-feed-icon {
@@ -1389,8 +1350,6 @@ input[type="color"] {
 
 .fv-modal-author {
 	font-style: italic;
-	color: var(--freshvibes-accent-primary);
-	text-decoration: none;
 }
 
 .fv-modal-author-prefix {
@@ -1447,9 +1406,8 @@ input[type="color"] {
 
 .fv-modal-tag {
 	padding: 4px 12px;
-	background: var(--freshvibes-background-active);
+	background: var(--freshvibes-background-primary);
 	display: inline-block;
-	color: var(--freshvibes-accent-primary);
 	font-size: 0.85em;
 	border: 1px solid var(--freshvibes-border-color);
 	border-radius: calc(var(--freshvibes-border-radius) * 3);
@@ -1467,40 +1425,6 @@ input[type="color"] {
 	gap: 10px;
 	justify-content: flex-end;
 	flex-wrap: wrap;
-}
-
-.fv-modal-actions .fvbtn {
-	padding: 8px 20px;
-	background: var(--freshvibes-background-primary);
-	display: inline-flex;
-	color: var(--freshvibes-text-primary);
-	font-size: 0.95em;
-	border: 1px solid var(--frss-border-color, var(--freshvibes-border-color));
-	border-radius: var(--freshvibes-border-radius);
-	text-decoration: none;
-	cursor: pointer;
-	align-items: center;
-	gap: 6px;
-	transition: all var(--freshvibes-transition-duration);
-	white-space: nowrap;
-	min-height: 38px;
-}
-
-.fv-modal-actions .fvbtn:hover {
-	background: var(--freshvibes-background-secondary);
-	border-color: var(--freshvibes-accent-primary);
-}
-
-.fv-modal-actions .fvbtn.fvbtn-important {
-	background: var(--freshvibes-background-primary);
-	color: var(--frss-font-color-dark, var(--freshvibes-text-secondary));
-	border-color: var(--frss-border-color, var(--freshvibes-border-color));
-}
-
-.fv-modal-actions .fvbtn.fvbtn-important:hover {
-	opacity: 0.9;
-	transform: translateY(-1px);
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 /* Bulk Settings Modal */
@@ -1606,47 +1530,6 @@ input[type="color"] {
    BUTTONS & CONTROLS
    ======================================== */
 
-/* General Button Styles */
-.fvbtn {
-	padding: 8px 16px;
-	display: inline-flex;
-	color: var(--freshvibes-text-primary);
-	font-size: 0.95em;
-	border: 1px solid var(--freshvibes-border-color);
-	border-radius: var(--freshvibes-border-radius);
-	background-color: var(--freshvibes-background-secondary);
-	cursor: pointer;
-	transition: all var(--freshvibes-transition-duration) ease;
-	align-items: center;
-	gap: 6px;
-}
-
-.fvbtn:hover {
-	background-color: var(--freshvibes-background-hover);
-	border-color: var(--freshvibes-accent-primary);
-}
-
-.fvbtn.fvbtn-primary {
-	background-color: var(--freshvibes-accent-primary);
-	color: white;
-	border-color: var(--freshvibes-accent-primary);
-}
-
-.fvbtn.fvbtn-primary:hover {
-	opacity: 0.9;
-}
-
-.fvbtn.fvbtn-danger {
-	background-color: var(--freshvibes-error-color);
-	color: var(--freshvibes-text-light);
-	border-color: var(--freshvibes-error-color);
-}
-
-.fvbtn.fvbtn-danger:hover {
-	background-color: var(--freshvibes-error-color-hover);
-}
-
-
 /* Color Reset Button */
 .color-reset {
 	padding: 2px 4px;
@@ -1673,21 +1556,9 @@ input[type="color"] {
    ======================================== */
 
 /* Visibility */
-.hidden {
+.freshvibes-view .hidden,
+.fv-modal .hidden {
 	display: none !important;
-}
-
-/* Dark mode support for specific components */
-
-/* Custom color classes */
-.freshvibes-container-header.has-custom-color .feed-unread-badge {
-	color: var(--header-font-color);
-	background-color: transparent;
-	border-color: var(--header-font-color);
-}
-
-.freshvibes-container-header.has-custom-color .feed-settings-button {
-	color: var(--header-font-color, var(--freshvibes-text-primary));
 }
 
 /* ========================================
@@ -1704,13 +1575,12 @@ input[type="color"] {
 	padding: 4px 12px;
 	display: flex;
 	height: 34px;
-	color: var(--font-color-light, var(--freshvibes-text-light));
+	color: var(--freshvibes-background-primary);
+	background: var(--freshvibes-text-primary);
 	border: 1px solid var(--freshvibes-border-color);
-	border: 1px solid var(--contrast-border-color, var(--freshvibes-accent-primary));
 	border-radius: var(--freshvibes-border-radius);
 	position: relative;
 	align-items: center;
-	background-image: linear-gradient(to bottom, var(--freshvibes-accent-primary), var(--contrast-background-color-gradient, var(--freshvibes-accent-primary)));
 	cursor: pointer;
 	transition: all var(--freshvibes-transition-duration) ease;
 	margin-left: 8px;
@@ -1719,7 +1589,8 @@ input[type="color"] {
 }
 
 .moved-subscription-buttons:hover {
-	opacity: 0.9;
+	background: transparent;
+	border-color: transparent;
 }
 
 .subscription-icon {
@@ -1743,76 +1614,15 @@ input[type="color"] {
 }
 
 .subscription-buttons .btn {
+	margin: 0;
 	padding: 2px 8px;
 	display: flex;
 	height: 26px;
-	color: white;
 	font-size: 0.9em;
-	border: 1px solid rgba(255, 255, 255, 0.3);
-	border-radius: var(--freshvibes-border-radius);
 	white-space: nowrap;
-	background-color: rgba(255, 255, 255, 0.2);
-	text-decoration: none;
 	line-height: 1.2;
 	box-sizing: border-box;
 	align-items: center;
-}
-
-.subscription-buttons .btn:hover {
-	background-color: rgba(255, 255, 255, 0.3);
-	border-color: rgba(255, 255, 255, 0.5);
-}
-
-/* ========================================
-   SPECIAL COMPONENTS
-   ======================================== */
-
-/* Big Mark as Read */
-#bigMarkAsRead.big {
-	text-align: center;
-	text-decoration: none;
-	background: var(--freshvibes-highlight-background);
-	color: var(--freshvibes-accent-primary);
-	transition: all 0.15s ease-in-out;
-}
-
-#bigMarkAsRead.big:hover {
-	background: var(--freshvibes-accent-primary);
-	color: var(--freshvibes-text-light);
-}
-
-#bigMarkAsRead.big:hover .bigTick {
-	filter: brightness(5);
-}
-
-#bigMarkAsRead.big .bigTick {
-	margin: 0.5rem 0;
-	background: url(icons/tick-color.svg) center no-repeat;
-	display: inline-block;
-	width: 64px;
-	height: 64px;
-	text-indent: -9999px;
-	white-space: nowrap;
-}
-
-/* Day indication */
-.day {
-	padding: 1rem 0 0 1.25rem;
-	color: var(--freshvibes-text-secondary);
-	font-size: 0.875rem;
-	font-weight: 700;
-	line-height: 3em;
-	letter-spacing: 1px;
-	text-transform: uppercase;
-}
-
-.day .name {
-	padding: 0 1rem 0 1rem;
-	color: var(--freshvibes-text-primary);
-	font-size: 0.875rem;
-	position: relative;
-	left: 0;
-	text-transform: uppercase;
 }
 
 /*
@@ -1835,7 +1645,7 @@ input[type="color"] {
 
 .fv-resize-handle::after {
 	content: '...';
-	color: var(--freshvibes-border-color);
+	color: var(--freshvibes-text-secondary);
 	font-size: 20px;
 	line-height: 0px;
 	letter-spacing: 3px;
@@ -1843,7 +1653,7 @@ input[type="color"] {
 }
 
 .fv-native-link-section {
-	border-top: 1px solid var(--border-color);
+	border-top: 1px solid var(--freshvibes-border-color);
 	margin-top: 8px;
 	padding-top: 8px;
 	text-align: center;
@@ -1853,15 +1663,14 @@ input[type="color"] {
 .fv-native-settings-link {
 	padding: 4px 8px;
 	display: inline-block;
-	color: var(--link-color);
-	border-radius: var(--border-radius);
+	border-radius: var(--freshvibes-border-radius);
 	text-decoration: none;
 	transition: background-color 0.2s ease;
 }
 
 .fv-native-settings-link:hover {
-	color: var(--link-color);
-	background-color: var(--background-color-grey);
+	color: var(--freshvibes-text-primary);
+	background-color: var(--freshvibes-background-hover);
 	text-decoration: underline;
 }
 
@@ -1953,18 +1762,17 @@ input[type="color"] {
 	.tab-settings-menu {
 		max-width: calc(100vw - 40px);
 		width: min(280px, calc(100vw - 40px));
-		position: fixed !important;
+		position: fixed;
+		top: 50%;
 		left: 50% !important;
 		right: auto !important;
-		transform: translateX(-50%);
+		transform: translate(-50%, -50%);
+		max-height: calc(100vh - 50px);
+		overflow-y: auto;
 	}
 
-	.freshvibes-tab:first-child .tab-settings-menu,
-	.freshvibes-tab:last-child .tab-settings-menu,
-	.freshvibes-tab:nth-last-child(2) .tab-settings-menu {
-		left: 50% !important;
-		right: auto !important;
-		transform: translateX(-50%);
+	.freshvibes-section-header {
+		flex-wrap: wrap;
 	}
 
 	.tab-settings-menu button,
@@ -2161,10 +1969,10 @@ input[type="color"] {
 		justify-content: space-between;
 	}
 
-	.fv-modal-actions .fvbtn {
+	.fv-modal-actions .btn {
 		flex: 1;
 		justify-content: center;
-		padding: 10px 15px;
+		padding: 4px 8px;
 	}
 
 	body.modal-open {
@@ -2230,6 +2038,8 @@ input[type="color"] {
 	.moved-subscription-buttons {
 		margin: 2px 0;
 		width: 100%;
+		background: transparent;
+		border-color: transparent;
 		flex: 1 1 auto;
 		justify-content: center;
 	}
