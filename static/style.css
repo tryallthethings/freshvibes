@@ -1019,7 +1019,8 @@ input[type="color"] {
 }
 
 /* Hover highlight: runs from edge to edge of the feed container (which has 12px padding), with a bar
-   in the accent color. The translucent grey works on light and dark themes alike. */
+   in the accent color. The translucent grey works on light and dark themes alike. It takes part in
+   hovering, so an entry reacts everywhere the highlight shows. */
 .freshvibes-container-content li.entry-item {
 	isolation: isolate;
 }
@@ -1033,7 +1034,6 @@ input[type="color"] {
 	box-shadow: inset 3px 0 0 var(--freshvibes-accent-primary);
 	opacity: 0;
 	transition: opacity var(--freshvibes-entry-transition);
-	pointer-events: none;
 }
 
 .entry-item:hover::before {
@@ -1087,20 +1087,24 @@ input[type="color"] {
 	color: var(--freshvibes-background-container);
 }
 
-/* Buttons shown on hover. Hidden ones must not be clickable: a tap on a touch screen would hit them. */
+/* Buttons shown on hover. Without hover they must ignore the pointer: a tap on a touch screen could hit
+   them, and buttons sliding out below a resting cursor would trigger the hover again and flicker. */
 .entry-action-btn:not(.is-pinned) {
+	pointer-events: none;
 	visibility: hidden;
 	opacity: 0;
 	transform: translateX(var(--freshvibes-slide-distance, 76px));
 }
 
 .entry-item:hover .entry-action-btn:not(.is-pinned) {
+	pointer-events: auto;
 	visibility: visible;
 	opacity: 1;
 	transform: none;
 }
 
 .entry-item:has(:focus-visible) .entry-action-btn:not(.is-pinned) {
+	pointer-events: auto;
 	visibility: visible;
 	opacity: 1;
 	transform: none;
