@@ -18,13 +18,11 @@ $refreshEnabledValue = $userConf->hasParam(FreshVibesViewExtension::REFRESH_ENAB
 	? $userConf->attributeBool(FreshVibesViewExtension::REFRESH_ENABLED_CONFIG_KEY)
 	: false;
 
-$refreshIntervalValue = $userConf->hasParam(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY)
-	? $userConf->attributeInt(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY)
-	: 15;
+$refreshIntervalValue = FreshVibesViewExtension::refreshInterval($userConf->attributeInt(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY));
 
-$dateFormatValue = $userConf->hasParam(FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY)
-	? $userConf->attributeString(FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY)
-	: 'Y-m-d H:i';
+$dateFormatValue = FreshVibesViewExtension::dateFormat();
+
+$maxEntriesCapValue = FreshVibesViewExtension::entriesCap() ?? '';
 
 $dateModeValue = $userConf->hasParam(FreshVibesViewExtension::DATE_MODE_CONFIG_KEY)
 	? $userConf->attributeString(FreshVibesViewExtension::DATE_MODE_CONFIG_KEY)
@@ -147,9 +145,28 @@ $allowCategorySortValue = $userConf->hasParam(FreshVibesViewExtension::ALLOW_CAT
 				name="freshvibes_refresh_interval"
 				id="freshvibes_refresh_interval"
 				value="<?= $refreshIntervalValue ?>"
-				min="1" />
+				min="<?= FreshVibesViewExtension::MIN_REFRESH_INTERVAL ?>"
+				max="<?= FreshVibesViewExtension::MAX_REFRESH_INTERVAL ?>" />
 			<p class="help">
 				<?= _t('ext.FreshVibesView.settings_refresh_interval_help') ?>
+			</p>
+		</div>
+	</div>
+
+	<div class="form-group">
+		<label class="group-name" for="freshvibes_max_entries_cap">
+			<?= _t('ext.FreshVibesView.settings_max_entries_cap_label') ?>
+		</label>
+		<div class="group-controls">
+			<input
+				type="number"
+				name="freshvibes_max_entries_cap"
+				id="freshvibes_max_entries_cap"
+				value="<?= $maxEntriesCapValue ?>"
+				min="<?= FreshVibesViewExtension::MIN_MAX_ENTRIES_CAP ?>"
+				max="<?= FreshVibesViewExtension::MAX_MAX_ENTRIES_CAP ?>" />
+			<p class="help">
+				<?= _t('ext.FreshVibesView.settings_max_entries_cap_help') ?>
 			</p>
 		</div>
 	</div>
@@ -163,7 +180,8 @@ $allowCategorySortValue = $userConf->hasParam(FreshVibesViewExtension::ALLOW_CAT
 				type="text"
 				name="freshvibes_date_format"
 				id="freshvibes_date_format"
-				value="<?= $dateFormatValue ?>" />
+				maxlength="<?= FreshVibesViewExtension::MAX_DATE_FORMAT_LENGTH ?>"
+				value="<?= htmlspecialchars($dateFormatValue, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" />
 			<p class="help">
 				<?= _t('ext.FreshVibesView.settings_date_format_help') ?>
 			</p>

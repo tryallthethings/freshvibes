@@ -61,6 +61,7 @@ With the recent shutdown of Netvibes, I was looking for an alternative. FreshRSS
 ## 📋 Requirements
 
 - FreshRSS 1.27.0 or higher
+- PHP 8.1 or higher, with the `dom`, `json`, `libxml`, `mbstring` and `pcre` extensions
 - Modern web browser with JavaScript enabled
 
 ## 🚀 Installation
@@ -107,17 +108,24 @@ _or via command line:_
 
 ## ⚙️ Configuration
 
-Access the extension settings through **Configuration** → **Extensions** → **Fresh Vibes View**:
+Existing installations can keep their settings. No configuration edits or migrations are required.
 
-- **Dashboard Mode**: Choose between Custom Tabs or Category Tabs
-- **Auto-refresh**: Enable/disable automatic refresh
-- **Refresh Interval**: Set refresh time in minutes (default: 15)
-- **Date Format**: Customize date display format (e.g., `Y-m-d H:i`)
+Find these settings under **Configuration** → **Extensions** → **Fresh Vibes View**.
+
+- **Dashboard Mode** lets you choose Custom Tabs or Category Tabs.
+- **Auto-refresh** turns automatic updates on or off.
+- **Refresh Interval** accepts 1 to 1,440 minutes and defaults to 15 minutes.
+- **Maximum articles for "Unlimited" feeds** is empty by default, so those feeds load every stored article. Set 50 to 5,000 if your dashboard is slow or fails to load.
+- **Date Format** controls how dates appear. The default is `Y-m-d H:i`.
+
+Older clients can continue using the `refreshfeeds` JSON endpoint. It applies the same article and excerpt limits as the dashboard.
 
 ## 🤝 Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
 If you'd like to help translate FreshVibes, join our project on [Crowdin](https://crowdin.com/project/freshvibes).
+
+Development setup, the test suite and the vendored-asset checks are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 🐛 Issues
 

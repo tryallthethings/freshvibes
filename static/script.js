@@ -20,10 +20,24 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 	const state = { layout: [], feeds: {}, activeTabId: null, allPlacedFeedIds: new Set() };
 	let currentCsrfToken = csrfToken;
 	let heightPickerHandler = null;
+	let verticalLayoutSortable = null;
+	// Reorder requests are serialised. The server applies them in arrival order and category
+	// reordering is several row updates with no transaction, so two drags in flight can commit in
+	// the opposite order to the one the user performed, and a late failure from the first can
+	// otherwise overwrite the state the second one successfully stored.
+	//
+	// The lock lives here rather than on the Sortable instances: a rerender destroys and recreates
+	// them, and a replacement built from Sortable's defaults is enabled, which silently dropped the
+	// lock and let a second drag start while the first request was still outstanding.
+	let reorderSequence = 0;
+	let reorderPending = false;
 
 	// --- DOM & CONFIG ---
 	const isCategoryMode = settings.mode === 'categories';
-	const sortableInstances = new WeakMap();
+	const sortableInstances = new Map();
+	// Pending initializeSortable() timers, so a re-render can cancel initialisers whose target
+	// columns it is about to detach.
+	const pendingSortableInits = new Set();
 	const trEl = document.getElementById('freshvibes-i18n');
 	const tr = trEl ? JSON.parse(trEl.textContent) : {};
 	if (trEl) trEl.remove();
@@ -120,6 +134,10 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 	function renderVerticalLayout() {
 		// — store subscription buttons before we clear the layout
 		const subscriptionButtons = document.querySelector('.moved-subscription-buttons');
+		// Destroy before detaching: cleanup cannot reach nodes that innerHTML has already removed.
+		cancelPendingSortableInits();
+		destroySortablesWithin(tabsContainer);
+		destroySortablesWithin(panelsContainer);
 		// Clear existing content
 		tabsContainer.innerHTML = '';
 		panelsContainer.innerHTML = '';
@@ -136,6 +154,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			panelsContainer.parentNode.insertBefore(verticalContainer, panelsContainer);
 		}
 
+		destroySortablesWithin(verticalContainer);
 		verticalContainer.innerHTML = '';
 
 		// Render each tab as a section
@@ -220,55 +239,191 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 		// Initialize sortable for vertical tab headers (custom mode only)
 		const canSortVertical = !isCategoryMode || (isCategoryMode && (settings.allowCategorySort === true || settings.allowCategorySort === '1'));
+		// This container is reused across renders, so the previous instance and its pointer/drag
+		// listeners have to be destroyed before a replacement is created.
+		if (verticalLayoutSortable) {
+			verticalLayoutSortable.destroy();
+			verticalLayoutSortable = null;
+		}
 		if (typeof Sortable !== 'undefined' && canSortVertical) {
-			const verticalLayoutSortable = new Sortable(verticalContainer, { // eslint-disable-line no-unused-vars
+			verticalLayoutSortable = new Sortable(verticalContainer, {
 				animation: 150,
+				// A replacement instance built during an outstanding reorder must start locked;
+				// Sortable's own default is enabled.
+				disabled: reorderPending,
 				draggable: '.freshvibes-vertical-section',
 				handle: '.freshvibes-tab',
 				delay: 300,
 				delayOnTouchOnly: true,
-				onEnd: evt => {
+				onEnd: () => {
 					// Get the new order of tabs
 					const newOrder = Array.from(verticalContainer.querySelectorAll('.freshvibes-vertical-section')).map(section => section.dataset.tabId);
-
-					// Reorder the layout array
-					const newLayout = [];
-					newOrder.forEach(tabId => {
-						const tab = state.layout.find(t => t.id === tabId);
-						if (tab) newLayout.push(tab);
-					});
-
-					state.layout = newLayout;
-
-					// Save the new layout order
-					const url = isCategoryMode ? urls.saveCategoryOrder : urls.tabAction;
-					const payload = isCategoryMode
-						? { category_ids: newOrder.join(',') }
-						: { operation: 'reorder', tab_ids: newOrder.join(',') };
-
-					api(url, payload)
-						.then(data => {
-							if (data.status !== 'success') {
-								// Revert on failure by re-rendering
-								renderVerticalLayout();
-							}
-						})
-						.catch(error => {
-							handleAPIError('Reorder vertical tabs', error);
-							renderVerticalLayout();
-						});
+					persistTabOrder(newOrder, 'Reorder vertical tabs', renderVerticalLayout);
 				}
 			});
 		}
 
-		// Initialize sortable for all columns in vertical mode
-		setTimeout(() => {
-			document
-				.querySelectorAll('.freshvibes-vertical-container .freshvibes-column')
-				.forEach(col => initializeSortable([col]));
-		}, 100);
-		// Setup event handlers for vertical mode
+		// The instance above was just replaced, so re-assert the lock in case a reorder is still
+		// outstanding. Belt and braces alongside the `disabled` option, which does not apply when
+		// this render happened not to recreate the instance.
+		applyReorderLock();
+
+		// Columns are already initialised by renderTabContent() for each rendered tab; repeating it
+		// here created a second Sortable per column that could no longer be destroyed.
 		setupVerticalLayoutHandlers();
+	}
+
+	// Push the current lock onto whichever tab-level Sortables exist right now.
+	//
+	// Called after every render, so an instance created while a request is outstanding starts
+	// disabled instead of inheriting Sortable's enabled default.
+	function applyReorderLock() {
+		if (verticalLayoutSortable) {
+			verticalLayoutSortable.option('disabled', reorderPending);
+		}
+		if (tabsContainer && tabsContainer.sortable) {
+			tabsContainer.sortable.option('disabled', reorderPending);
+		}
+	}
+
+	function setReorderPending(pending) {
+		reorderPending = pending;
+		applyReorderLock();
+	}
+
+	// Adopt a layout the server just handed us.
+	//
+	// Feeds and layout have to move together: the renderer places any feed that no tab claims into
+	// the first visible tab, so a client layout older than the feed list shows a feed the stored
+	// tab does not hold, and the next drag there submits more feeds than that tab is allowed.
+	function adoptLayout(layout, activeTabId) {
+		state.layout = assignUniqueSlugs(layout);
+		state.allPlacedFeedIds = new Set(
+			layout.flatMap(t => Object.values(t.columns || {}).flat()).map(String)
+		);
+		if (!state.layout.some(t => t.id === state.activeTabId)) {
+			state.activeTabId = activeTabId || state.layout[0]?.id || null;
+		}
+	}
+
+	// Read the layout the server actually holds.
+	function fetchLayout() {
+		return fetch(urls.getLayout, { credentials: 'same-origin' })
+			.then(res => {
+				if (!res.ok) {
+					throw new Error(`HTTP error! status: ${res.status}`);
+				}
+				return res.json();
+			})
+			.then(data => {
+				if (!Array.isArray(data.layout)) {
+					throw new Error('Malformed layout response.');
+				}
+				return data;
+			});
+	}
+
+	// Replace local state with the order the server actually holds.
+	//
+	// A rejected reorder does not mean nothing was written: category ordering updates one row at a
+	// time and stops at the first failure, so the stored order can be a mix of old and new. The
+	// captured snapshot is only the fallback for when the layout cannot be re-read at all.
+	function reloadAuthoritativeLayout(operation, fallbackLayout, rerender) {
+		return fetchLayout()
+			.then(data => {
+				if (operation !== reorderSequence) return;
+				adoptLayout(data.layout, data.active_tab_id);
+				rerender();
+			})
+			.catch(error => {
+				handleAPIError('Reload layout', error);
+				if (operation !== reorderSequence) return;
+				state.layout = fallbackLayout;
+				rerender();
+			});
+	}
+
+	// Apply a new tab order locally and persist it.
+	//
+	// `context` names the operation for logging; `rerender` redraws whichever layout is on screen.
+	function persistTabOrder(newOrder, context, rerender) {
+		if (reorderPending) {
+			// Sortable is disabled for exactly this reason, but a rerender can install a fresh
+			// instance mid-request, so the helper refuses too. Redrawing puts the visible order
+			// back to the one the outstanding request is about to confirm.
+			rerender();
+			return Promise.resolve();
+		}
+
+		const newLayout = [];
+		newOrder.forEach(tabId => {
+			const tab = state.layout.find(t => t.id === tabId);
+			if (tab) newLayout.push(tab);
+		});
+
+		// Keep the order the server still holds. Re-rendering alone cannot undo the change,
+		// because the renderer reads the very state that was just replaced.
+		const previousLayout = state.layout;
+		state.layout = newLayout;
+
+		const operation = ++reorderSequence;
+		setReorderPending(true);
+
+		const url = isCategoryMode ? urls.saveCategoryOrder : urls.tabAction;
+		const payload = isCategoryMode
+			? { category_ids: newOrder.join(',') }
+			: { operation: 'reorder', tab_ids: newOrder.join(',') };
+
+		return api(url, payload)
+			.then(data => {
+				if (isOk(data)) return undefined;
+				handleAPIError(context, data);
+				// A newer drag has already been sent; its own outcome owns the state.
+				if (operation !== reorderSequence) return undefined;
+				return reloadAuthoritativeLayout(operation, previousLayout, rerender);
+			})
+			.then(() => {
+				if (operation === reorderSequence) {
+					setReorderPending(false);
+				}
+			});
+	}
+
+	// Destroy the Sortable bound to one element, if any.
+	function destroySortable(element) {
+		const instance = sortableInstances.get(element);
+		if (instance) {
+			instance.destroy();
+			sortableInstances.delete(element);
+		}
+	}
+
+	// Tear down every Sortable at or below `root`. Must run *before* the root's children are
+	// detached: once a node is detached, `contains()` can no longer find it.
+	function destroySortablesWithin(root) {
+		if (!root) return;
+		for (const element of Array.from(sortableInstances.keys())) {
+			if (element === root || root.contains(element)) {
+				destroySortable(element);
+			}
+		}
+	}
+
+	// Safety net for any instance whose node left the document by another route.
+	function destroyDetachedSortables() {
+		for (const element of Array.from(sortableInstances.keys())) {
+			if (!element.isConnected) {
+				destroySortable(element);
+			}
+		}
+	}
+
+	// Cancel initialisers scheduled for columns that a re-render is about to replace.
+	function cancelPendingSortableInits() {
+		for (const timer of pendingSortableInits) {
+			clearTimeout(timer);
+		}
+		pendingSortableInits.clear();
 	}
 
 	function updateUnreadBadge(container, count, cssClass = 'feed-unread-badge', titleText = null) {
@@ -301,6 +456,29 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		}
 	}
 
+	// Only ever navigate to schemes that cannot run script in this page. The server already filters
+	// these values, but validating at the sink keeps the guarantee local to the assignment and covers
+	// any stale cached payload. Keep in step with ALLOWED_URL_SCHEMES in Models/Sanitizer.php.
+	const safeLinkProtocols = ['http:', 'https:', 'mailto:', 'ftp:', 'magnet:', 'tel:'];
+
+	function setSafeHref(element, value) {
+		if (!element) return;
+		if (!value) {
+			element.removeAttribute('href');
+			return;
+		}
+		try {
+			const parsed = new URL(value, window.location.origin);
+			if (safeLinkProtocols.includes(parsed.protocol)) {
+				element.href = parsed.href;
+				return;
+			}
+		} catch {
+			// Not a parseable URL; fall through and leave the element without a target.
+		}
+		element.removeAttribute('href');
+	}
+
 	function resetColorInput(colorInput, defaultColor = '#f0f0f0') {
 		// Validate hex color format
 		const isValidHex = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(defaultColor);
@@ -313,7 +491,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		return safeColor;
 	}
 
-	function getColorFromComputedStyle(element, className) {
+	function getColorFromComputedStyle(className) {
 		const temp = document.createElement('div');
 		temp.className = className;
 		document.body.appendChild(temp);
@@ -414,7 +592,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 									}
 								});
 							}
-						}).catch(error => handleAPIError('Mark section read', error));
+						});
 					};
 
 					if (shouldConfirm) {
@@ -475,8 +653,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						} else {
 							tabNameSpan.textContent = oldName;
 						}
-					})
-					.catch(() => { tabNameSpan.textContent = oldName; });
+					});
 			} else {
 				tabNameSpan.textContent = oldName;
 			}
@@ -499,6 +676,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 	}
 
 	function renderPanels() {
+		cancelPendingSortableInits();
+		destroySortablesWithin(panelsContainer);
 		panelsContainer.innerHTML = '';
 		state.layout.forEach(tab => panelsContainer.appendChild(createTabPanel(tab)));
 	}
@@ -535,6 +714,17 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		});
 
 		return api(urls.saveFeedSettings, payload);
+	}
+
+	// Settings are previewed before they are saved. When a save fails, redraw the feed from its last
+	// saved settings and say why, so a refused value does not look accepted until the next reload.
+	function undoFeedSettingsPreview(container, data) {
+		const feed = state.feeds[container.dataset.feedId];
+		if (!feed) return;
+		container.replaceWith(createFeedContainer(feed, container.dataset.sourceTabId));
+		// These failures already show their own notice.
+		if (data.requiresAuth || data.networkError) return;
+		alert(data.message || tr.error_applying_settings || 'Error applying settings. Please try again.');
 	}
 
 	function handleAPIError(context, error) {
@@ -594,7 +784,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				tempTab.className = 'freshvibes-tab';
 				document.body.appendChild(tempTab);
 				document.body.removeChild(tempTab);
-				const defaultColor = getColorFromComputedStyle(document.body, 'freshvibes-tab');
+				const defaultColor = getColorFromComputedStyle('freshvibes-tab');
 				resetColorInput(bgColorInput, defaultColor);
 			}
 		}
@@ -640,14 +830,49 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		return panel;
 	}
 
+	// Adopt one auto-refresh response: the fresh articles, the fresh CSRF token and the layout the
+	// server currently holds.
+	//
+	// Named rather than inlined in the refresh loop so the path can be exercised without timers.
+	async function applyRefreshedDocument(html, sequence = reorderSequence) {
+		if (!html || reorderPending || sequence !== reorderSequence) return;
+
+		const isEditing = () => document.querySelector('.tab-settings-menu.active, .feed-settings-editor.active, .fv-modal.active');
+		if (isEditing()) return;
+
+		// Extract feeds data from the response
+		const parser = new DOMParser();
+		const doc = parser.parseFromString(html, 'text/html');
+		const feedsScript = doc.getElementById('feeds-data-script');
+
+		if (!feedsScript) return;
+		const feeds = JSON.parse(feedsScript.textContent);
+		const newToken = doc.querySelector('.freshvibes-view')?.getAttribute('data-freshvibes-csrf-token');
+		let data;
+		try {
+			data = await fetchLayout();
+		} catch (error) {
+			// A temporary layout failure should still allow articles to refresh.
+			handleAPIError('Refresh layout', error);
+		}
+
+		// A reorder may have started and finished while either response was in flight.
+		// Stage all changes until both reads settle, including the failure path.
+		if (reorderPending || sequence !== reorderSequence || isEditing()) return;
+		if (newToken) currentCsrfToken = newToken;
+		state.feeds = feeds;
+		if (data) adoptLayout(data.layout, data.active_tab_id);
+		render();
+	}
+
 	function setupAutoRefresh() {
 		// Read settings
 		const refreshEnabled = settings.refreshEnabled === 'true' || settings.refreshEnabled === '1' || settings.refreshEnabled === 1;
 		const intervalMinutes = parseInt(settings.refreshInterval, 10) || 15;
 		const refreshMs = intervalMinutes * 60 * 1000;
 
-		// Validate settings
-		if (!refreshEnabled || !urls.refreshFeeds || refreshMs <= 0) {
+		// The dashboard reads this page for the current token. The legacy JSON endpoint is optional.
+		if (!refreshEnabled || refreshMs <= 0) {
 			return;
 		}
 
@@ -655,13 +880,15 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			const isInteracting = document.querySelector('.tab-settings-menu.active, .feed-settings-editor.active, .fv-modal.active') ||
 				(document.activeElement && ['INPUT', 'TEXTAREA', 'BUTTON', 'A'].includes(document.activeElement.tagName));
 
-			if (isInteracting) {
+			// A refresh replaces the whole layout, so it must not land on top of a reorder the
+			// server has not confirmed yet.
+			if (isInteracting || reorderPending) {
 				setTimeout(refreshLoop, refreshMs);
 				return;
 			}
 
-			let isRefreshing = false;
-			// Instead of calling refreshfeeds, reload the page via AJAX
+			const sequence = reorderSequence;
+			// Auto-refresh re-requests this page and reads its embedded JSON payload.
 			fetch(window.location.href, {
 				headers: { 'X-Requested-With': 'XMLHttpRequest' },
 				credentials: 'same-origin'
@@ -675,39 +902,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					}
 					return res.text();
 				})
-				.then(html => {
-					if (!html) return;
-
-					// Skip update if user is interacting
-					const isInteracting = document.querySelector('.tab-settings-menu.active, .feed-settings-editor.active, .fv-modal.active');
-					if (isInteracting || isRefreshing) return;
-
-					isRefreshing = true;
-					// Extract feeds data from the response
-					const parser = new DOMParser();
-					const doc = parser.parseFromString(html, 'text/html');
-					const feedsScript = doc.getElementById('feeds-data-script');
-
-					// Also update CSRF token during refresh
-					const freshvibesView = doc.querySelector('.freshvibes-view');
-					if (freshvibesView) {
-						const newToken = freshvibesView.getAttribute('data-freshvibes-csrf-token');
-						if (newToken && newToken !== currentCsrfToken) {
-							currentCsrfToken = newToken;
-						}
-					}
-
-					if (feedsScript) {
-						const newFeedsData = JSON.parse(feedsScript.textContent);
-						state.feeds = newFeedsData;
-						renderTabs();
-						isRefreshing = false;
-						const activeTab = state.layout.find(t => t.id === state.activeTabId);
-						if (activeTab) {
-							render();
-						}
-					}
-				})
+				.then(html => applyRefreshedDocument(html, sequence))
 				.catch(error => {
 					console.log('Refresh error:', error.message);
 				})
@@ -757,15 +952,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		}
 
 		// Destroy any existing Sortable instances before clearing the DOM
-		if (columnsContainer) {
-			columnsContainer.querySelectorAll('.freshvibes-column').forEach(column => {
-				const sortable = sortableInstances.get(column);
-				if (sortable) {
-					sortable.destroy();
-					sortableInstances.delete(column);
-				}
-			});
-		}
+		destroySortablesWithin(columnsContainer);
 
 		columnsContainer.innerHTML = '';
 		columnsContainer.className = `freshvibes-columns columns-${tab.num_columns}`;
@@ -812,10 +999,14 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			});
 		}
 
-		// Initialize sortable after a delay to ensure DOM is ready
-		setTimeout(() => {
-			initializeSortable(columns);
+		// Initialize sortable after a delay to ensure DOM is ready. The handle is tracked so a
+		// later render can cancel it, and detached columns are skipped in case it still fires.
+		const timer = setTimeout(() => {
+			pendingSortableInits.delete(timer);
+			destroyDetachedSortables();
+			initializeSortable(columns.filter(column => column.isConnected));
 		}, 100);
+		pendingSortableInits.add(timer);
 	}
 
 	function createFeedContainer(feed, sourceTabId) {
@@ -852,7 +1043,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		const titleElement = container.querySelector('.feed-title');
 		if (titleElement && feed.website) {
 			const titleLink = document.createElement('a');
-			titleLink.href = feed.website;
+			setSafeHref(titleLink, feed.website);
 			titleLink.target = '_blank';
 			titleLink.rel = 'noopener noreferrer';
 			titleLink.className = 'feed-title-link';
@@ -1065,9 +1256,11 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 		if (modalDate) modalDate.textContent = entry.dateShort;
 		if (modalExcerpt) {
+			// detailedSnippet has already been filtered against the server-side allow-list in
+			// Models/Sanitizer.php; it is the only field rendered as markup.
 			modalExcerpt.innerHTML = entry.detailedSnippet || '';
 		}
-		if (modalLink) modalLink.href = entry.link || '#';
+		if (modalLink) setSafeHref(modalLink, entry.link);
 
 		if (modalTagsContainer) {
 			const hasTags = entry.tags && entry.tags.length > 0;
@@ -1114,7 +1307,23 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				updateTabBadge(feedData.id);
 			}
 
-			api(urls.markRead, { id: entry.id, ajax: 1, is_read: 1 }).catch(error => handleAPIError('Mark entry read', error));
+			api(urls.markRead, { id: entry.id, ajax: 1, is_read: 1 }).then(data => {
+				if (isOk(data)) return;
+				// Undo the optimistic update so the UI cannot claim a read that was never saved.
+				handleAPIError('Mark entry read', data);
+				entry.isRead = false;
+				li.classList.remove('read');
+				if (btn) {
+					btn.classList.remove('is-read');
+					btn.title = tr.mark_read || 'Mark as read';
+				}
+				if (feedData) {
+					feedData.nbUnread = (feedData.nbUnread || 0) + 1;
+					const header = document.querySelector(`.freshvibes-container[data-feed-id="${feedData.id}"] .freshvibes-container-header`);
+					if (header) updateUnreadBadge(header, feedData.nbUnread);
+					updateTabBadge(feedData.id);
+				}
+			});
 		}
 	}
 
@@ -1153,7 +1362,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							}
 						}
 						entryModal.classList.remove('active');
-					}).catch(error => handleAPIError('Mark entry unread', error));
+					});
 				}
 			}
 		});
@@ -1180,7 +1389,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		if (feed.currentDisplayMode === 'compact') {
 			snippetToUse = entry.compactSnippet;
 		} else if (feed.currentDisplayMode === 'detailed') {
-			snippetToUse = entry.detailedSnippet;
+			// detailedText is plain text; detailedSnippet holds markup reserved for the modal.
+			snippetToUse = entry.detailedText ?? '';
 		}
 
 		const displayDate = settings.dateMode === 'relative' ? entry.dateRelative : entry.dateShort;
@@ -1204,12 +1414,12 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 		const entryLink = document.createElement('a');
 		entryLink.className = 'entry-link';
-		entryLink.href = entry.link;
+		setSafeHref(entryLink, entry.link);
 		entryLink.target = '_blank';
 		entryLink.rel = 'noopener noreferrer';
 		entryLink.dataset.entryId = entry.id;
 		entryLink.dataset.feedId = feed.id;
-		entryLink.title = entry.detailedSnippet.replace(/<[^>]*>/g, '');
+		entryLink.title = entry.detailedText ?? '';
 
 		if (feed.currentDisplayMode === 'tiny') {
 			const mainDiv = document.createElement('div');
@@ -1239,13 +1449,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			if (snippetToUse) {
 				const excerptDiv = document.createElement('div');
 				excerptDiv.className = 'entry-excerpt';
-
-				// The 'detailed' snippet now contains HTML intended for the modal.
-				// We must convert it to plain text here for the list view.
-				const tempDiv = document.createElement('div');
-				tempDiv.innerHTML = snippetToUse;
-				excerptDiv.textContent = tempDiv.textContent || tempDiv.innerText || '';
-
+				excerptDiv.textContent = snippetToUse;
 				wrapper.appendChild(excerptDiv);
 			}
 			li.appendChild(wrapper);
@@ -1301,6 +1505,17 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			});
 	}
 
+	// api() always resolves and never rejects. Success resolves to { ok: true, ...payload };
+	// every HTTP, auth, network and parse failure resolves to { ok: false, status: 'error' } and is
+	// logged here. Callers must branch on isOk(data) — a resolved promise is not a saved write.
+	function apiFailure(extra = {}) {
+		return { ok: false, status: 'error', ...extra };
+	}
+
+	function isOk(data) {
+		return !!data && data.ok !== false && data.status !== 'error';
+	}
+
 	function api(url, body, retryCount = 0) {
 		return fetch(url, {
 			method: 'POST',
@@ -1314,36 +1529,44 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				return refreshCsrfToken().then(success => {
 					if (success) {
 						return api(url, body, 1);
-					} else {
-						// If still failing, handle appropriately
-						if (res.status === 401) {
-							// Let FreshRSS handle the redirect (works with any auth system)
-							window.location.reload();
-							return { status: 'error', requiresAuth: true };
-						}
-						showAuthNotification();
-						return { status: 'error', requiresAuth: true };
 					}
+					if (res.status === 401) {
+						// Let FreshRSS handle the redirect (works with any auth system)
+						window.location.reload();
+						return apiFailure({ requiresAuth: true });
+					}
+					showAuthNotification();
+					return apiFailure({ requiresAuth: true });
 				});
 			}
 
 			if (res.status === 401 || res.status === 403) {
 				showAuthNotification();
-				return { status: 'error', requiresAuth: true };
+				return apiFailure({ requiresAuth: true });
 			}
 
 			const contentType = res.headers.get('content-type');
 			if (!contentType || !contentType.includes('application/json')) {
 				showAuthNotification();
-				return { status: 'error', requiresAuth: true };
+				return apiFailure({ requiresAuth: true });
 			}
 
-			return res.json();
+			return res.json().then(data => {
+				// A 4xx/5xx body is still JSON, so res.ok must be checked explicitly.
+				if (!res.ok) {
+					console.error(`FreshVibesView: ${url} responded ${res.status}`, data);
+					return apiFailure({ httpStatus: res.status, message: data && data.message });
+				}
+				return { ok: true, ...data };
+			}).catch(error => {
+				console.error('FreshVibesView: invalid JSON response from', url, error);
+				return apiFailure({ httpStatus: res.status });
+			});
 		}).catch(error => {
 			// Network error or CORS issue
-			console.error('Fetch error:', error);
+			console.error('FreshVibesView: request failed', url, error);
 			showAuthNotification();
-			return { status: 'error', requiresAuth: true };
+			return apiFailure({ networkError: true });
 		});
 	}
 
@@ -1363,12 +1586,18 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 		// Generic message that works with any auth system
 		msgSpan.className = 'msg bad freshvibes-auth-notice';
-		msgSpan.innerHTML = `${tr.session_expired || 'Your session has expired. Please refresh the page.'}`;
+		msgSpan.textContent = tr.session_expired || 'Your session has expired. Please refresh the page.';
 
 		// Auto-hide after 5 seconds, then refresh
 		setTimeout(() => {
 			window.location.reload();
 		}, 5000);
+	}
+
+	// The warning to confirm before choosing this article limit, or '' when none is needed.
+	function unlimitedWarning(limit) {
+		if (limit !== 'unlimited' || settings.hasEntriesCap === '1') return '';
+		return tr.unlimited_warning || '"Unlimited" loads every stored article at once, which can make the dashboard very slow.';
 	}
 
 	function activateTab(tabId, persist = true) {
@@ -1395,8 +1624,14 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			window.history.replaceState(null, '', url);
 		}
 
-		if (persist) {
-			api(urls.setActiveTab, { tab_id: tabId }).catch(error => handleAPIError('Set active tab', error));
+		// Anonymous visitors can switch tabs, but only the owner's choice is remembered. The server
+		// refuses their save, which would otherwise be reported as an expired session.
+		if (persist && settings.isLoggedIn !== '0') {
+			api(urls.setActiveTab, { tab_id: tabId }).then(data => {
+				// The active tab is a convenience; a failed write only means the next page load
+				// starts elsewhere, so report it rather than disturbing the current view.
+				if (!isOk(data)) handleAPIError('Set active tab', data);
+			});
 		}
 	}
 
@@ -1404,7 +1639,9 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		if (typeof Sortable === 'undefined') return;
 
 		columns.forEach(column => {
-			if (column.sortable) return;
+			// Instances live in the WeakMap; the old guard tested a property that was never set,
+			// so every column got two Sortables and the first became unreachable.
+			if (sortableInstances.has(column)) return;
 
 			const sortable = new Sortable(column, {
 				group: 'freshvibes-feeds',
@@ -1439,15 +1676,35 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 						const tab = state.layout.find(t => t.id === targetTabId);
 						if (tab) {
+							const previousColumns = tab.columns;
 							tab.columns = layoutData;
 							api(urls.saveLayout, { layout: JSON.stringify(layoutData), tab_id: targetTabId })
-								.catch(error => handleAPIError('Save layout', error));
+								.then(data => {
+									if (isOk(data)) return undefined;
+									handleAPIError('Save layout', data);
+									// A rejection usually means the client's copy of the layout is
+									// behind the server's, so re-read it instead of redrawing the
+									// stale tab: repeating the old columns would place the same
+									// unclaimed feed here again and the next drag would fail too.
+									return fetchLayout()
+										.then(fresh => {
+											adoptLayout(fresh.layout, fresh.active_tab_id);
+											render();
+										})
+										.catch(error => {
+											handleAPIError('Reload layout', error);
+											// Put the previous arrangement back rather than leaving
+											// the client displaying an order the server rejected.
+											tab.columns = previousColumns;
+											renderTabContent(tab);
+										});
+								});
 						}
 					} else {
 						// --- CROSS TAB DRAG ---
 						api(urls.moveFeed, { feed_id: movedFeedId, source_tab_id: sourceTabId, target_tab_id: targetTabId })
 							.then(data => {
-								if (data.status === 'success' && data.new_layout) {
+								if (isOk(data) && data.new_layout) {
 									state.layout = assignUniqueSlugs(data.new_layout);
 									state.allPlacedFeedIds = new Set(data.new_layout.flatMap(t =>
 										Object.values(t.columns || {}).flat()
@@ -1460,11 +1717,6 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 									alert(tr.error_moving_feed || 'Error moving feed. The page will now reload to ensure consistency.');
 									location.reload();
 								}
-							})
-							.catch(error => {
-								handleAPIError('Save cross-tab drag', error);
-								alert(tr.error_moving_feed || 'Error moving feed. The page will now reload to ensure consistency.');
-								location.reload();
 							});
 					}
 				}
@@ -1477,40 +1729,19 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		if (typeof Sortable !== 'undefined' && tabsContainer && !tabsContainer.sortable && (!isCategoryMode || (isCategoryMode && allowCategorySort))) {
 			tabsContainer.sortable = new Sortable(tabsContainer, {
 				animation: 150,
+				disabled: reorderPending,
 				draggable: '.freshvibes-tab',
 				filter: '.tab-add-button, .tab-bulk-button, .moved-subscription-buttons',
 				delay: 300,
 				delayOnTouchOnly: true,
-				onEnd: evt => {
+				onEnd: () => {
 					const newOrder = Array.from(tabsContainer.querySelectorAll('.freshvibes-tab')).map(tab => tab.dataset.tabId);
-
-					const newLayout = [];
-					newOrder.forEach(tabId => {
-						const tab = state.layout.find(t => t.id === tabId);
-						if (tab) newLayout.push(tab);
-					});
-
-					state.layout = newLayout;
-
-					const url = isCategoryMode ? urls.saveCategoryOrder : urls.tabAction;
-					const payload = isCategoryMode
-						? { category_ids: newOrder.join(',') }
-						: { operation: 'reorder', tab_ids: newOrder.join(',') };
-
-					api(url, payload)
-						.then(data => {
-							if (data.status !== 'success') {
-								// Revert on failure by re-rendering
-								render();
-							}
-						})
-						.catch(error => {
-							handleAPIError('Reorder tabs', error);
-							render();
-						});
+					persistTabOrder(newOrder, 'Reorder tabs', render);
 				}
 			});
 		}
+
+		applyReorderLock();
 	}
 
 	function getContrastColor(hexColor) {
@@ -1656,8 +1887,10 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						if (feed) {
 							feed.currentMaxHeight = String(finalHeight);
 						}
+					} else {
+						undoFeedSettingsPreview(container, data);
 					}
-				}).catch(error => handleAPIError('Save resized height', error));
+				});
 			}
 
 			document.addEventListener('mousemove', doDrag);
@@ -1735,17 +1968,21 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					const numCols = columnsButton.dataset.columns;
 					const tabId = columnsButton.closest('.freshvibes-tab').dataset.tabId;
 
-					// Update active state immediately
+					// Update active state immediately, remembering what to restore on failure.
+					const previousCols = state.layout.find(t => t.id === tabId)?.num_columns;
 					updateColumnButtonState(columnsButton.parentElement, parseInt(numCols));
 
 					api(urls.tabAction, { operation: 'set_columns', tab_id: tabId, value: numCols }).then(data => {
-						if (data.status === 'success') {
-							state.layout = data.new_layout;
-							state.allPlacedFeedIds = new Set(data.new_layout.flatMap(t => Object.values(t.columns).flat()).map(String));
-							const tabData = state.layout.find(t => t.id === tabId);
-							renderTabContent(tabData);
+						if (!isOk(data) || !data.new_layout) {
+							handleAPIError('Set columns', data);
+							if (previousCols) updateColumnButtonState(columnsButton.parentElement, previousCols);
+							return;
 						}
-					}).catch(error => handleAPIError('Set columns', error));
+						state.layout = assignUniqueSlugs(data.new_layout);
+						state.allPlacedFeedIds = new Set(data.new_layout.flatMap(t => Object.values(t.columns).flat()).map(String));
+						const tabData = state.layout.find(t => t.id === tabId);
+						if (tabData) renderTabContent(tabData);
+					});
 					return;
 				}
 
@@ -1761,12 +1998,18 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					e.stopPropagation();
 					const tabEl = deleteBtn.closest('.freshvibes-tab');
 					const tabId = tabEl.dataset.tabId;
-					const confirmDelete = freshvibesView.dataset.xextensionFreshvibesviewConfirmTabDelete !== '0';
+					// Delivered in the settings JSON. The old dataset key never existed, so
+					// `undefined !== '0'` made the prompt unconditional.
+					const confirmDelete = settings.confirmTabDelete !== '0';
 
 					const performDelete = () => {
 						api(urls.tabAction, { operation: 'delete', tab_id: tabId })
 							.then(data => {
-								if (data.status === 'success') {
+								if (!isOk(data)) {
+									handleAPIError('Delete tab', data);
+									return;
+								}
+								if (data.new_layout) {
 									state.layout = assignUniqueSlugs(data.new_layout);
 									state.allPlacedFeedIds = new Set(
 										data.new_layout.flatMap(t => Object.values(t.columns).flat()).map(String)
@@ -1778,7 +2021,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 									if (state.activeTabId) activateTab(state.activeTabId);
 								}
 							})
-							.catch(error => handleAPIError('Delete tab', error));
+							;
 					};
 
 					if (confirmDelete) {
@@ -1818,7 +2061,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 								}
 							}
 						})
-							.catch(error => handleAPIError('Reset tab color', error));
+							;
 					}
 					return;
 				}
@@ -1837,7 +2080,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						render();
 						activateTab(data.new_tab.id, false);
 					}
-				}).catch(error => handleAPIError('Add tab', error));
+				});
 				return;
 			}
 
@@ -1852,17 +2095,21 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				const numCols = columnsButton.dataset.columns;
 				const tabId = columnsButton.closest('.freshvibes-tab').dataset.tabId;
 
-				// Update active state immediately
+				// Update active state immediately, remembering what to restore on failure.
+				const previousCols = state.layout.find(t => t.id === tabId)?.num_columns;
 				updateColumnButtonState(columnsButton.parentElement, parseInt(numCols));
 
 				api(urls.tabAction, { operation: 'set_columns', tab_id: tabId, value: numCols }).then(data => {
-					if (data.status === 'success') {
-						state.layout = assignUniqueSlugs(data.new_layout);
-						state.allPlacedFeedIds = new Set(data.new_layout.flatMap(t => Object.values(t.columns).flat()).map(String));
-						const tabData = state.layout.find(t => t.id === tabId);
-						renderTabContent(tabData);
+					if (!isOk(data) || !data.new_layout) {
+						handleAPIError('Set columns', data);
+						if (previousCols) updateColumnButtonState(columnsButton.parentElement, previousCols);
+						return;
 					}
-				}).catch(error => handleAPIError('Set columns', error));
+					state.layout = assignUniqueSlugs(data.new_layout);
+					state.allPlacedFeedIds = new Set(data.new_layout.flatMap(t => Object.values(t.columns).flat()).map(String));
+					const tabData = state.layout.find(t => t.id === tabId);
+					if (tabData) renderTabContent(tabData);
+				});
 				return;
 			}
 
@@ -1957,9 +2204,6 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							// Re-render the entire view to reflect the change
 							render();
 						}
-					}).catch(error => {
-						handleAPIError('Move feed', error);
-						location.reload();
 					});
 				return;
 			}
@@ -1980,7 +2224,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							feedData.entries.forEach(entry => { entry.isRead = true; });
 							updateTabBadge(feedId);
 						}
-					}).catch(error => handleAPIError('Mark feed read', error));
+					});
 				};
 
 				if (shouldConfirm) {
@@ -2043,7 +2287,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 									}
 								});
 							}
-						}).catch(error => handleAPIError('Mark tab read', error));
+						});
 					};
 
 					if (shouldConfirm) {
@@ -2087,7 +2331,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							}
 						}
 					})
-						.catch(error => handleAPIError('Reset tab color', error));
+						;
 				} else if (colorInput.classList.contains('feed-header-color-input')) {
 					const container = resetBtn.closest('.freshvibes-container');
 					const feedId = container.dataset.feedId;
@@ -2115,7 +2359,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							state.feeds[feedId].currentHeaderColor = '';
 							resetColorInput(colorInput);
 						}
-					}).catch(error => handleAPIError('Reset feed color', error));
+					});
 				}
 			}
 		});
@@ -2145,7 +2389,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					if (!urls.bookmark) return;
 					const newFav = !entry.isFavorite;
 					api(urls.bookmark, { id: entryId, is_favorite: newFav ? 1 : 0, ajax: 1 })
-						.then(() => {
+						.then(data => {
+							if (!isOk(data)) return;
 							entry.isFavorite = newFav;
 							actionBtn.classList.toggle('is-favorite', newFav);
 							actionBtn.title = tr.mark_favorite || 'Toggle favourite';
@@ -2155,7 +2400,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							if (indicator) {
 								indicator.classList.toggle('is-favorite', newFav);
 							}
-						}).catch(error => handleAPIError('Toggle favorite', error));
+						});
 					return;
 				}
 
@@ -2165,7 +2410,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				const newReadState = !isCurrentlyRead;
 
 				api(urls.markRead, { id: entryId, is_read: newReadState ? 1 : 0, ajax: 1 })
-					.then(() => {
+					.then(data => {
+						if (!isOk(data)) return;
 						entry.isRead = newReadState;
 						entryItem.classList.toggle('read', newReadState);
 						actionBtn.classList.toggle('is-read', newReadState);
@@ -2187,7 +2433,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							}
 							updateTabBadge(feedId);
 						}
-					}).catch(error => handleAPIError('Toggle read state', error));
+					});
 			}
 		});
 
@@ -2241,7 +2487,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						}
 						updateTabBadge(feedData.id);
 					}
-				}).catch(error => handleAPIError('Mark as read on click', error));
+				});
 				return;
 			}
 
@@ -2290,7 +2536,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 								tabData.icon_color = colorVal;
 							}
 						}
-					}).catch(error => handleAPIError('Update tab settings', error));
+					});
 				} else if (e.target.classList.contains('tab-bg-color-input')) {
 					const tabEl = e.target.closest('.freshvibes-tab');
 					if (!tabEl) return;
@@ -2309,7 +2555,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 								tabEl.style.setProperty('--tab-bg-color', bgColor);
 								tabEl.style.setProperty('--tab-font-color', fontColor);
 							}
-						}).catch(error => handleAPIError('Update tab settings', error));
+						});
 				}
 			});
 
@@ -2414,6 +2660,15 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					const container = feedSettingsEditor.closest('.freshvibes-container');
 					const feedId = container.dataset.feedId;
 
+					// Ask before saving: a changed limit is stored and reloads the page right away.
+					if (e.target.matches('.feed-limit-select')) {
+						const warning = unlimitedWarning(e.target.value);
+						if (warning && !confirm(warning)) {
+							e.target.value = String(state.feeds[feedId].currentLimit);
+							return;
+						}
+					}
+
 					// --- Collect all current values from the editor ---
 					const settingsToSave = {
 						limit: feedSettingsEditor.querySelector('.feed-limit-select').value,
@@ -2463,8 +2718,10 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							if (String(oldLimit) !== String(feed.currentLimit) || oldDisplayMode !== feed.currentDisplayMode) {
 								reloadDebounce(() => location.reload(), 500);
 							}
+						} else {
+							undoFeedSettingsPreview(container, data);
 						}
-					}).catch(error => handleAPIError('Save feed settings', error));
+					});
 				}
 			});
 
@@ -2517,7 +2774,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						}
 						updateTabBadge(feedData.id);
 					}
-				}).catch(error => handleAPIError('Mark as read on middle-click', error));
+				});
 			});
 
 			// Bulk settings modal (delegate "open" so it survives re-renders)
@@ -2566,16 +2823,16 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						max_height: document.getElementById('bulk-feed-maxheight').value
 					};
 
-					if (confirm(tr.confirm_bulk_apply_feeds)) {
+					if (confirm([unlimitedWarning(settings.limit), tr.confirm_bulk_apply_feeds].filter(Boolean).join('\n\n'))) {
 						api(urls.bulkApplyFeeds, settings)
-							.then(() => {
+							.then(data => {
+								if (!isOk(data)) {
+									alert(tr.error_applying_settings || 'Error applying settings. Please try again.');
+									return;
+								}
 								if (feedColorInput) feedColorInput.dataset.reset = '';
 								alert(tr.bulk_apply_success_feeds);
 								location.reload();
-							})
-							.catch(err => {
-								console.error('Error applying bulk feed settings:', err);
-								alert(tr.error_applying_settings || 'Error applying settings. Please try again.');
 							});
 					}
 				});
@@ -2590,14 +2847,14 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 					if (confirm(tr.confirm_bulk_apply_tabs)) {
 						api(urls.bulkApplyTabs, settings)
-							.then(() => {
+							.then(data => {
+								if (!isOk(data)) {
+									alert(tr.error_applying_settings || 'Error applying settings. Please try again.');
+									return;
+								}
 								if (tabColorInput) tabColorInput.dataset.reset = '';
 								alert(tr.bulk_apply_success_tabs);
 								location.reload();
-							})
-							.catch(err => {
-								console.error('Error applying bulk tab settings:', err);
-								alert(tr.error_applying_settings || 'Error applying settings. Please try again.');
 							});
 					}
 				});
@@ -2606,13 +2863,13 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				document.getElementById('reset-all-feed-settings')?.addEventListener('click', () => {
 					if (confirm(tr.confirm_reset_all_feeds)) {
 						api(urls.resetFeeds, {})
-							.then(() => {
+							.then(data => {
+								if (!isOk(data)) {
+									alert(tr.error_resetting_settings || 'Error resetting settings. Please try again.');
+									return;
+								}
 								alert(tr.bulk_reset_success_feeds);
 								location.reload();
-							})
-							.catch(err => {
-								console.error('Error resetting feed settings:', err);
-								alert(tr.error_resetting_settings || 'Error resetting settings. Please try again.');
 							});
 					}
 				});
@@ -2621,13 +2878,13 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				document.getElementById('reset-all-tab-settings')?.addEventListener('click', () => {
 					if (confirm(tr.confirm_reset_all_tabs)) {
 						api(urls.resetTabs, {})
-							.then(() => {
+							.then(data => {
+								if (!isOk(data)) {
+									alert(tr.error_resetting_settings || 'Error resetting settings. Please try again.');
+									return;
+								}
 								alert(tr.bulk_reset_success_tabs);
 								location.reload();
-							})
-							.catch(err => {
-								console.error('Error resetting tab settings:', err);
-								alert(tr.error_resetting_settings || 'Error resetting settings. Please try again.');
 							});
 					}
 				});
@@ -2661,16 +2918,13 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			}
 
 			// Set the primary state objects from the data
-			state.layout = data.layout || [];
-			state.activeTabId = data.active_tab_id;
 			state.feeds = JSON.parse(feedsDataScript.textContent);
-
-			state.allPlacedFeedIds = new Set(state.layout.flatMap(t => Object.values(t.columns).flat()).map(String));
+			// One place decides how a server layout becomes client state, so the first load, a
+			// refresh and a recovery read cannot drift apart.
+			adoptLayout(data.layout || [], data.active_tab_id);
 
 			// Clean up the temporary script tag
 			document.getElementById('feeds-data-script').remove();
-
-			state.layout = assignUniqueSlugs(state.layout);
 
 			// check URL for “?tab=some-slug”
 			const params = new URLSearchParams(window.location.search);
