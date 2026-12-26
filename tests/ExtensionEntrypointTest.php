@@ -9,6 +9,7 @@ use FreshVibesViewExtension;
 use Minz_Exception;
 use Minz_Log;
 use Minz_Request;
+use Minz_Translate;
 use ConfigurationDouble;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -94,6 +95,30 @@ final class ExtensionEntrypointTest extends TestCase {
 		self::assertNotSame([], Minz_Log::messages('error'));
 	}
 
+	public function testTheArticleMaximumIsOptional(): void {
+		$key = FreshVibesViewExtension::MAX_ENTRIES_CAP_CONFIG_KEY;
+		self::assertNull(FreshVibesViewExtension::entriesCap());
+
+		$this->extension->handleConfigureAction();
+		self::assertSame(250, $this->conf->data[$key]);
+		self::assertSame(250, FreshVibesViewExtension::entriesCap());
+
+		Minz_Request::reset(['freshvibes_max_entries_cap' => ''] + self::validForm());
+		$this->extension->handleConfigureAction();
+		self::assertArrayNotHasKey($key, $this->conf->data);
+		self::assertNull(FreshVibesViewExtension::entriesCap());
+	}
+
+	public function testEnglishIsRegisteredBeforeTheSelectedLanguage(): void {
+		Minz_Translate::$paths = [];
+		$this->extension->handleConfigureAction();
+
+		[$fallback, $selected] = Minz_Translate::$paths;
+		self::assertSame('selected language', $selected);
+		self::assertSame(['en'], array_values(array_diff(scandir($fallback) ?: [], ['.', '..'])));
+		self::assertSame(include __DIR__ . '/../i18n/en/ext.php', include $fallback . '/en/ext.php');
+	}
+
 	public function testANonPostRequestWritesNothing(): void {
 		Minz_Request::reset(self::validForm(), isPost: false);
 
@@ -134,6 +159,27 @@ final class ExtensionEntrypointTest extends TestCase {
 			FreshVibesViewExtension::DEFAULT_DASHBOARD_LAYOUT,
 			$this->conf->data[FreshVibesViewExtension::DASHBOARD_LAYOUT_CONFIG_KEY]
 		);
+	}
+
+	public function testLegacyDateFormatsRoundTripWithoutAccumulatingEntities(): void {
+		$key = FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY;
+		foreach (['Y & m', 'Y "m" <d>', 'Y &amp; m', str_repeat('&', 64)] as $format) {
+			$legacy = htmlspecialchars($format, ENT_COMPAT, 'UTF-8');
+			$this->conf->data[$key] = $legacy;
+			for ($i = 0; $i < 3; $i++) {
+				self::assertSame($format, FreshVibesViewExtension::dateFormat());
+				Minz_Request::reset(['freshvibes_date_format' => FreshVibesViewExtension::dateFormat()] + self::validForm());
+				$this->extension->handleConfigureAction();
+				self::assertSame($legacy, $this->conf->data[$key]);
+			}
+		}
+	}
+
+	public function testLegacyRefreshIntervalsAreSafeWithoutRewritingTheConfiguration(): void {
+		foreach ([[null, 15], [0, 15], [-10, 1], [1, 1], [30, 30], [1440, 1440], [43200, 1440], [PHP_INT_MAX, 1440]] as [$stored, $expected]) {
+			self::assertSame($expected, FreshVibesViewExtension::refreshInterval($stored));
+		}
+		self::assertSame(0, $this->conf->saveCalls);
 	}
 
 	// ---------------------------------------------------------------- uninstall

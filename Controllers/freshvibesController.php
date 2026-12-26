@@ -26,29 +26,36 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		], 'html', 'root');
 	}
 
-	public function indexAction() {
+	/** Legacy JSON endpoint. Keep the 1.9.3 response keyed by feed ID. */
+	public function refreshfeedsAction(): void {
 		$this->noCacheHeaders();
-		$this->initializeDefaultSettings();
-
-		$feedDAO = FreshRSS_Factory::createFeedDao();
-		$entryDAO = FreshRSS_Factory::createEntryDao();
-
-		try {
-			FreshRSS_Context::updateUsingRequest(true);
-		} catch (FreshRSS_Context_Exception $e) {
-			Minz_Error::error(404);
-			return;
+		header('Content-Type: application/json; charset=UTF-8');
+		if (!FreshRSS_Auth::hasAccess() && !FreshRSS_Context::systemConf()->allow_anonymous) {
+			http_response_code(403);
+			echo json_encode(['error' => _t('ext.FreshVibesView.error_access_denied')]);
+			exit;
 		}
 
-		$feeds = $feedDAO->listFeeds();
+		try {
+			// Like 1.9.3, use the existing FreshRSS state and sort order for this endpoint.
+			echo json_encode($this->loadFeeds(), JSON_THROW_ON_ERROR);
+		} catch (Exception $e) {
+			$this->failWithGenericError('refreshfeedsAction', $e);
+		}
+		exit;
+	}
+
+	/** Shared by the HTML dashboard and JSON refresh so both enforce the same limits and escaping. */
+	private function loadFeeds(): array {
+		$feeds = FreshRSS_Factory::createFeedDao()->listFeeds();
+		$entryDAO = FreshRSS_Factory::createEntryDao();
 		$userConf = FreshRSS_Context::userConf();
 		$mode = $userConf->attributeString(FreshVibesViewExtension::MODE_CONFIG_KEY) ?? 'custom';
 		$keys = ConfigKeys::forMode($mode);
 		$currentState = FreshRSS_Context::$state;
 		$feedsData = [];
-		$dateFormat = $userConf->attributeString(FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY)
-			?: FreshVibesViewExtension::DEFAULT_DATE_FORMAT;
-		$entriesCap = $this->entriesCap($userConf);
+		$dateFormat = FreshVibesViewExtension::dateFormat();
+		$entriesCap = FreshVibesViewExtension::entriesCap();
 
 		foreach ($feeds as $feed) {
 			$feedId = $feed->id();
@@ -67,12 +74,8 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 				$fontSize = FreshVibesViewExtension::DEFAULT_FONT_SIZE;
 			}
 
-			$maxHeightKey = $keys->maxHeight($feedId);
-			$maxHeight = $userConf->attributeString($maxHeightKey);
-
-			if (!in_array($maxHeight, FreshVibesViewExtension::ALLOWED_MAX_HEIGHTS_CONFIG_KEY, true) && !is_numeric($maxHeight)) {
-				$maxHeight = FreshVibesViewExtension::DEFAULT_MAX_HEIGHT_CONFIG_KEY;
-			}
+			$maxHeight = LayoutSchema::normalizeHeight($userConf->attributeString($keys->maxHeight($feedId)))
+				?? FreshVibesViewExtension::DEFAULT_MAX_HEIGHT_CONFIG_KEY;
 
 			$headerColorKey = $keys->headerColor($feedId);
 			$headerColor = $userConf->hasParam($headerColorKey) ? $userConf->attributeString($headerColorKey) : '';
@@ -111,7 +114,7 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 					}
 				}
 			} catch (Exception $e) {
-				error_log('FreshVibesView error in indexAction for feed ' . $feedId . ': ' . $e->getMessage());
+				error_log('FreshVibesView error in loadFeeds for feed ' . $feedId . ': ' . $e->getMessage());
 				$entries = ['error' => sprintf(_t('ext.FreshVibesView.error_loading_entries_logs'), $feedId)];
 			}
 
@@ -130,10 +133,26 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 			];
 		}
 
+		return $feedsData;
+	}
+
+	public function indexAction() {
+		$this->noCacheHeaders();
+		$this->initializeDefaultSettings();
+
+		try {
+			FreshRSS_Context::updateUsingRequest(true);
+		} catch (FreshRSS_Context_Exception $e) {
+			Minz_Error::error(404);
+			return;
+		}
+
+		$userConf = FreshRSS_Context::userConf();
 		$controllerParam = strtolower(FreshVibesViewExtension::CONTROLLER_NAME_BASE);
 		$this->view->currentSort = FreshRSS_Context::$sort;
 		$this->view->currentOrder = FreshRSS_Context::$order;
-		$this->view->feedsData = $feedsData;
+		$this->view->feedsData = $this->loadFeeds();
+		$this->view->refreshFeedsUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'refreshfeeds'], 'json', false);
 		$this->view->getLayoutUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'getlayout'], 'json', false);
 		$this->view->saveLayoutUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'savelayout'], 'json', false);
 		$this->view->saveFeedSettingsUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'savefeedsettings'], 'json', false);
@@ -149,10 +168,10 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$this->view->animationsEnabled = $userConf->attributeBool(FreshVibesViewExtension::ANIMATIONS_ENABLED_CONFIG_KEY);
 		$this->view->emptyFeedsDisplay = $userConf->attributeString(FreshVibesViewExtension::EMPTY_FEEDS_DISPLAY_CONFIG_KEY) ?: 'show';
 
-		$this->view->viewMode = $mode;
+		$this->view->viewMode = $userConf->attributeString(FreshVibesViewExtension::MODE_CONFIG_KEY) ?? 'custom';
 		$this->view->rss_title = _t('ext.FreshVibesView.title');
 		$this->view->refreshEnabled = $userConf->attributeBool(FreshVibesViewExtension::REFRESH_ENABLED_CONFIG_KEY);
-		$this->view->refreshInterval = $userConf->attributeInt(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY);
+		$this->view->refreshInterval = FreshVibesViewExtension::refreshInterval($userConf->attributeInt(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY));
 		$this->view->feedUrl = Minz_Url::display([], 'html', false) . '?get=f_';
 		$this->view->categories = FreshRSS_Context::categories();
 		$this->view->confirmTabDelete = $userConf->attributeBool(FreshVibesViewExtension::CONFIRM_TAB_DELETE_CONFIG_KEY);
@@ -200,9 +219,9 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$configChanged = false;
 
 		$defaults = [
-			FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY => 'Y-m-d H:i',
+			FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY => FreshVibesViewExtension::DEFAULT_DATE_FORMAT,
 			FreshVibesViewExtension::REFRESH_ENABLED_CONFIG_KEY => false,
-			FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY => 15,
+			FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY => FreshVibesViewExtension::DEFAULT_REFRESH_INTERVAL,
 			FreshVibesViewExtension::CONFIRM_TAB_DELETE_CONFIG_KEY => true,
 			FreshVibesViewExtension::ENTRY_CLICK_MODE_CONFIG_KEY => 'modal',
 			FreshVibesViewExtension::DATE_MODE_CONFIG_KEY => 'absolute',
@@ -704,14 +723,22 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$numColumns = (int)($layout[$targetIndex]['num_columns'] ?? FreshVibesViewExtension::DEFAULT_TAB_COLUMNS);
 		// A tab that already holds more feeds than the ceiling keeps its current size as the bound,
 		// so reordering inside an oversized tab is possible instead of failing on every drag.
+		$subscribed = $this->subscribedFeedIds();
 		$columns = LayoutSchema::validateColumns(
 			$decoded,
-			$this->subscribedFeedIds(),
+			$subscribed,
 			$numColumns,
 			LayoutSchema::tabSize($layout, $tabId)
 		);
 		if ($columns === null) {
 			$this->failWithBadRequest();
+		}
+		// A within-tab drag must not pull in feeds from other tabs. The client reloads on conflict.
+		$columns = LayoutSchema::mergeTabColumns($layout[$targetIndex], $columns, $subscribed);
+		if ($columns === null) {
+			http_response_code(409);
+			echo json_encode(['status' => 'error', 'message' => _t('ext.FreshVibesView.error_invalid_request')]);
+			exit;
 		}
 
 		// Validate the complete new state before touching the stored one.
@@ -999,14 +1026,11 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$feedId = Minz_Request::paramInt('feed_id');
 		$limit = Minz_Request::paramString('limit');
 		$fontSize = Minz_Request::paramString('font_size');
-		$maxHeight = Minz_Request::paramString('max_height');
+		$maxHeight = LayoutSchema::normalizeHeight(Minz_Request::paramString('max_height', true));
 		$displayMode = Minz_Request::paramString('display_mode');
 
 		$limitForValidation = is_numeric($limit) ? (int)$limit : $limit;
-		$isValidMaxHeight = in_array($maxHeight, ['unlimited', 'fit'], true)
-			|| (is_numeric($maxHeight) && (int)$maxHeight >= 0 && (int)$maxHeight <= LayoutSchema::MAX_FEED_HEIGHT);
-
-		if (is_numeric($maxHeight) && !$isValidMaxHeight) {
+		if ($maxHeight === null) {
 			http_response_code(400);
 			echo json_encode(['status' => 'error', 'message' => _t('ext.FreshVibesView.fv_invalid_height')]);
 			exit;
@@ -1017,7 +1041,6 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 			!in_array($feedId, $this->subscribedFeedIds(), true) ||
 			!in_array($limitForValidation, FreshVibesViewExtension::ALLOWED_LIMIT_VALUES, true) ||
 			!in_array($fontSize, FreshVibesViewExtension::ALLOWED_FONT_SIZES, true) ||
-			!$isValidMaxHeight ||
 			!in_array($displayMode, FreshVibesViewExtension::ALLOWED_DISPLAY_MODES, true)
 		) {
 			http_response_code(400);
@@ -1119,32 +1142,19 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 	/**
 	 * Build the JSON payload for one entry.
 	 *
-	 * Shared by the initial page render so the same normalisation applies everywhere. Content is
-	 * processed once and every snippet is derived from that single representation.
+	 * Shared by the initial page render and the JSON refresh endpoint.
 	 *
 	 * @return array<string,mixed>
 	 */
 	private function serializeEntry(FreshRSS_Entry $entry, int $feedId, string $dateFormat): array {
-		$content = $entry->content();
-		// FreshRSS stores content with the XML-sensitive characters still entity-encoded. Plain
-		// text is produced by removing tags and only then decoding, so text a feed escaped stays
-		// text; the rich excerpt keeps markup and is filtered against an explicit allow-list.
-		$plainText = Sanitizer::toText($content);
-
 		return [
 			'id' => $entry->id(),
 			'link' => Sanitizer::safeUrl($entry->link()),
 			'title' => html_entity_decode($entry->title(), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
 			'dateShort' => date($dateFormat, $entry->date(true)),
-			'dateRelative' => $this->getRelativeDate($entry->date(true)),
+			'dateRelative' => $this->getRelativeDate($entry->date(true), $dateFormat),
 			'dateFull' => (string) $entry->date(true),
-			// Tiny and compact views render these with textContent.
-			'snippet' => Sanitizer::truncateWords($plainText, 15),
-			'compactSnippet' => Sanitizer::truncateWords($plainText, 30),
-			// Allow-listed markup for the modal only.
-			'detailedSnippet' => Sanitizer::sanitizeHtml($content, 100),
-			// Plain-text counterpart, so the list view and tooltips never parse HTML in the browser.
-			'detailedText' => Sanitizer::truncateSentences($plainText, 3),
+			...Sanitizer::excerpts($entry->content()),
 			'isRead' => $entry->isRead() ?? false,
 			'isFavorite' => $entry->isFavorite(),
 			'author' => html_entity_decode($entry->authors(asString: true), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
@@ -1153,30 +1163,16 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		];
 	}
 
-	/** The configured hard ceiling on entries fetched per feed. */
-	private function entriesCap(FreshRSS_UserConfiguration $userConf): int {
-		$cap = $userConf->attributeInt(FreshVibesViewExtension::MAX_ENTRIES_CAP_CONFIG_KEY)
-			?: FreshVibesViewExtension::DEFAULT_MAX_ENTRIES_CAP;
-		return max(
-			FreshVibesViewExtension::MIN_MAX_ENTRIES_CAP,
-			min(FreshVibesViewExtension::MAX_MAX_ENTRIES_CAP, $cap)
-		);
-	}
-
 	/**
-	 * Translate a stored per-feed limit into the value passed to the DAO.
+	 * Translate a validated per-feed limit into the value passed to the DAO.
 	 *
-	 * `EntryDAO::listWhere()` only emits a SQL LIMIT for values greater than zero, so `unlimited`
-	 * must be resolved to the cap rather than to 0. The cap is applied to numeric limits too, so a
-	 * stale configuration can never exceed it.
+	 * `EntryDAO::listWhere()` only emits a SQL LIMIT for values greater than zero, so 0 loads every
+	 * article. That is what `unlimited` means unless the user has set a maximum.
 	 *
 	 * @param int|string $limit
 	 */
-	private function resolveQueryLimit($limit, int $cap): int {
-		if ($limit === 'unlimited') {
-			return $cap;
-		}
-		return max(1, min($cap, (int)$limit));
+	private function resolveQueryLimit($limit, ?int $cap): int {
+		return $limit === 'unlimited' ? ($cap ?? 0) : max(1, (int)$limit);
 	}
 
 	public function markFeedReadAction() {
@@ -1285,14 +1281,12 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		exit;
 	}
 
-	private function getRelativeDate(int $timestamp): string {
+	private function getRelativeDate(int $timestamp, string $dateFormat): string {
 		$diff = time() - $timestamp;
 
 		// Feeds may carry future publication dates, which FreshRSS stores verbatim. Only treat the
 		// last minute as "now"; anything further ahead falls through to the absolute date.
 		if ($diff < 0) {
-			$dateFormat = FreshRSS_Context::userConf()->attributeString(FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY)
-				?: FreshVibesViewExtension::DEFAULT_DATE_FORMAT;
 			return date($dateFormat, $timestamp);
 		}
 
@@ -1354,18 +1348,15 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$limit = Minz_Request::paramString('limit');
 		$fontSize = Minz_Request::paramString('font_size');
 		$headerColor = Minz_Request::paramStringNull('header_color');
-		$maxHeight = Minz_Request::paramString('max_height');
+		$maxHeight = LayoutSchema::normalizeHeight(Minz_Request::paramString('max_height', true));
 		$displayMode = Minz_Request::paramString('display_mode');
 
 		$limitForValidation = is_numeric($limit) ? (int)$limit : $limit;
-		// Match the per-feed endpoint: heights are bounded and colours must be six-digit hex.
-		$isValidMaxHeight = in_array($maxHeight, ['unlimited', 'fit'], true)
-			|| (is_numeric($maxHeight) && (int)$maxHeight >= 0 && (int)$maxHeight <= LayoutSchema::MAX_FEED_HEIGHT);
 
 		if (
 			!in_array($limitForValidation, FreshVibesViewExtension::ALLOWED_LIMIT_VALUES, true) ||
 			!in_array($fontSize, FreshVibesViewExtension::ALLOWED_FONT_SIZES, true) ||
-			!$isValidMaxHeight ||
+			$maxHeight === null ||
 			($headerColor !== null && $headerColor !== '' && !Sanitizer::isHexColor($headerColor)) ||
 			!in_array($displayMode, FreshVibesViewExtension::ALLOWED_DISPLAY_MODES, true)
 		) {

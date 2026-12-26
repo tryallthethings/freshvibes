@@ -66,7 +66,6 @@ final class LayoutReconciliationTest extends TestCase {
 
 		$reflection = new ReflectionClass(self::CONTROLLER);
 		$method = $reflection->getMethod('getLayout');
-		$method->setAccessible(true);
 
 		/** @var list<array<string,mixed>> $layout */
 		$layout = $method->invoke($reflection->newInstanceWithoutConstructor());

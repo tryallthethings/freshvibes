@@ -297,6 +297,9 @@ final class SanitizerTest extends TestCase {
 			'https' => ['https://example.test/a', 'https://example.test/a'],
 			'http' => ['http://example.test/a', 'http://example.test/a'],
 			'mailto' => ['mailto:a@b.test', 'mailto:a@b.test'],
+			'magnet' => ['magnet:?xt=urn:btih:abc&amp;dn=x', 'magnet:?xt=urn:btih:abc&dn=x'],
+			'ftp' => ['ftp://a.test/f', 'ftp://a.test/f'],
+			'tel' => ['tel:+4930123456', 'tel:+4930123456'],
 			// FreshRSS documents Entry::link()/Feed::website() as HTML-encoded, so entities must be
 			// decoded once as URL data or "b" becomes the literal key "amp;b" (FV-CORR-01).
 			'entity encoded ampersand' => [
@@ -328,11 +331,50 @@ final class SanitizerTest extends TestCase {
 		self::assertStringContainsString('target="_blank"', $result);
 	}
 
+	public function testExcerptLimitsIncludeTheEllipsisAndPreserveUtf8(): void {
+		foreach (['今日はいい天気です。', '😀', 'a'] as $sample) {
+			$result = Sanitizer::excerpts(str_repeat($sample, 10000));
+			foreach (['snippet' => 256, 'compactSnippet' => 512, 'detailedText' => 1024] as $field => $limit) {
+				self::assertSame($limit, mb_strlen($result[$field], 'UTF-8'));
+				self::assertStringEndsWith('…', $result[$field]);
+			}
+			self::assertLessThanOrEqual(8192, strlen($result['detailedSnippet']));
+			self::assertTrue(mb_check_encoding($result, 'UTF-8'));
+		}
+	}
+
+	public function testModalBudgetIncludesMarkupAndEscaping(): void {
+		$html = '<a title="' . str_repeat('a', 8192) . '">&lt;b&gt;link&lt;/b&gt;</a>';
+		self::assertSame('&lt;b&gt;link&lt;/b&gt;', Sanitizer::sanitizeHtml($html, 100));
+		self::assertLessThanOrEqual(8192, strlen(Sanitizer::sanitizeHtml(str_repeat('&amp;', 10000), 100)));
+		self::assertSame(str_repeat('a', 8192), Sanitizer::sanitizeHtml(str_repeat('a', 8192), 100));
+	}
+
+	public function testOrdinaryExcerptsKeepTheirOriginalLimitsAndFormatting(): void {
+		$sample = '<p>' . str_repeat('Short sentence. ', 60) . '</p>';
+		$result = Sanitizer::excerpts($sample);
+		self::assertSame(15, str_word_count($result['snippet']));
+		self::assertSame(30, str_word_count($result['compactSnippet']));
+		self::assertSame('Short sentence. Short sentence. Short sentence.…', $result['detailedText']);
+		self::assertStringStartsWith('<p>', $result['detailedSnippet']);
+		self::assertSame(100, str_word_count(strip_tags($result['detailedSnippet'])));
+	}
+
 	// ---------------------------------------------------------------- plain-text pipeline
 
 	public function testToTextStripsTagsBeforeDecodingSoEscapedTextStaysText(): void {
 		// Decoding first would turn this into live markup; the order is the whole fix.
 		self::assertSame('<svg onload=proof>', Sanitizer::toText('&lt;svg onload=proof&gt;'));
+	}
+
+	public function testLongArticlesYieldTheSameExcerptAsTheirOpeningWords(): void {
+		$opening = '<p>' . implode(' ', array_map(static fn(int $i): string => "word$i", range(1, 150))) . '</p>';
+		$long = $opening . str_repeat('<p>more <script>proof()</script></p>', 5000);
+		self::assertSame(Sanitizer::sanitizeHtml($opening, 100), Sanitizer::sanitizeHtml($long, 100));
+
+		// Text that only starts after a lot of markup must still be found.
+		$late = str_repeat('<img src="https://example.test/i.jpg">', 500) . $opening;
+		self::assertSame(Sanitizer::sanitizeHtml($opening, 100), Sanitizer::sanitizeHtml($late, 100));
 	}
 
 	public function testToTextDropsScriptAndStyleContent(): void {

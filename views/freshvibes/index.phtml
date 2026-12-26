@@ -17,6 +17,7 @@ if (!Minz_Request::paramBoolean('ajax')) {
 // Prepare URLs array without htmlspecialchars on individual values
 $urlsArray = [
 	"getLayout" => $this->getLayoutUrl,
+	"refreshFeeds" => $this->refreshFeedsUrl,
 	"saveLayout" => $this->saveLayoutUrl,
 	"saveFeedSettings" => $this->saveFeedSettingsUrl,
 	"tabAction" => $this->tabActionUrl,
@@ -48,6 +49,8 @@ $settingsArray = [
 	"confirmMarkRead" => $this->confirmMarkRead ? '1' : '0',
 	"refreshEnabled" => $this->refreshEnabled ? '1' : '0',
 	"allowCategorySort" => $this->allowCategorySort ? '1' : '0',
+	"isLoggedIn" => FreshRSS_Auth::hasAccess() ? '1' : '0',
+	"hasEntriesCap" => FreshVibesViewExtension::entriesCap() !== null ? '1' : '0',
 ];
 
 // JSON encode then htmlspecialchars the entire JSON string
@@ -229,6 +232,7 @@ $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSO
 		'mark_all_read' => _t('ext.FreshVibesView.mark_all_read', 'Mark all as read'),
 		'mark_favorite' => _t('ext.FreshVibesView.mark_favorite', _t('conf.shortcut.mark_favorite')),
 		'unlimited' => _t('ext.FreshVibesView.unlimited', 'Unlimited'),
+		'unlimited_warning' => _t('ext.FreshVibesView.unlimited_warning'),
 		'fit_to_content' => _t('ext.FreshVibesView.fit_to_content', 'Fit to content'),
 		'display_mode_tiny' => _t('ext.FreshVibesView.display_mode_tiny', 'Tiny'),
 		'display_mode_compact' => _t('ext.FreshVibesView.display_mode_compact', 'Compact'),

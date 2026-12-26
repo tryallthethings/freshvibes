@@ -30,7 +30,7 @@ const SOURCE = readFileSync(fileURLToPath(new URL('../../static/script.js', impo
 
 /** Lift one top-level function out of the dashboard closure by brace matching. */
 function extract(name) {
-	const start = SOURCE.indexOf(`\n\tfunction ${name}(`);
+	const start = SOURCE.search(new RegExp(`\\n\\t(?:async )?function ${name}\\(`));
 	assert.notEqual(start, -1, `${name}() not found in static/script.js`);
 
 	const open = SOURCE.indexOf('{', start);
@@ -381,9 +381,9 @@ test('auto-refresh does not overwrite a reorder the server has not confirmed', a
 		refreshHtml: JSON.stringify({ 1: { id: 1 } }),
 	});
 
-	const reordering = h.reorder(['B', 'A', 'C']);
 	const applied = h.lifted.applyRefreshedDocument('<html></html>');
 	await settle();
+	const reordering = h.reorder(['B', 'A', 'C']);
 
 	// The refresh read is in flight alongside the reorder; its result must not be adopted.
 	const layoutRead = h.fetchCalls.find(call => call.url === '/layout');
@@ -392,7 +392,63 @@ test('auto-refresh does not overwrite a reorder the server has not confirmed', a
 	await settle();
 
 	assert.equal(order(h.state.layout), 'B A C', 'the pending order survives the refresh');
+	assert.deepEqual(h.state.feeds, {});
 
 	h.apiCalls[0].resolve(OK);
 	await reordering;
+});
+
+for (const isCategoryMode of [false, true]) {
+	for (const phase of ['page', 'layout', 'layout failure']) {
+		test(`late ${phase} response cannot undo a confirmed reorder (category mode: ${isCategoryMode})`, async () => {
+			const h = harness({ isCategoryMode, refreshHtml: '{"1":{"id":1}}' });
+			const sequence = h.lifted.sequence;
+			const refresh = () => h.lifted.applyRefreshedDocument('<html></html>', sequence);
+			const pending = phase === 'page' ? null : refresh();
+			const reorder = h.reorder(['B', 'A', 'C']);
+			h.apiCalls[0].resolve(OK);
+			await reorder;
+			assert.equal(h.lifted.pending, false);
+
+			if (phase === 'page') {
+				await refresh();
+				assert.equal(h.fetchCalls.length, 0);
+			} else {
+				h.fetchCalls[0].resolve({
+					ok: phase === 'layout', status: 503,
+					json: async () => ({ layout: tabs('A', 'B', 'C') }),
+				});
+				await pending;
+			}
+			assert.equal(order(h.state.layout), 'B A C');
+			assert.deepEqual(h.state.feeds, {});
+			assert.deepEqual(h.renders, []);
+		});
+	}
+}
+
+/** activateTab() with an empty dashboard, returning the requests it sends. */
+function clickTab(isLoggedIn) {
+	const calls = [];
+	const container = { querySelectorAll: () => [] };
+	new Function('state', 'settings', 'urls', 'api', 'isOk', 'tabsContainer', 'panelsContainer',
+		`${extract('activateTab')}\nactivateTab('A');`)(
+		{ layout: [{ id: 'A' }] }, { isLoggedIn }, { setActiveTab: 'setactivetab' },
+		url => { calls.push(url); return Promise.resolve(OK); }, () => true, container, container
+	);
+	return calls;
+}
+
+test('switching tabs is only saved for a logged-in user', () => {
+	assert.deepEqual(clickTab('1'), ['setactivetab']);
+	assert.deepEqual(clickTab('0'), []);
+});
+
+test('the unlimited warning appears only without a configured maximum', () => {
+	const warn = (limit, hasEntriesCap) => new Function('settings', 'tr',
+		`${extract('unlimitedWarning')}\nreturn unlimitedWarning(${JSON.stringify(limit)});`)(
+		{ hasEntriesCap }, { unlimited_warning: 'careful' });
+	assert.equal(warn('unlimited', '0'), 'careful');
+	assert.equal(warn('unlimited', '1'), '');
+	assert.equal(warn('50', '0'), '');
 });

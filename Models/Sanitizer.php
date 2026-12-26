@@ -44,8 +44,19 @@ final class Sanitizer {
 	 */
 	private const MAX_INPUT_BYTES = 262144;
 
-	/** URL schemes accepted for links that a user may navigate to. */
-	private const ALLOWED_URL_SCHEMES = ['http', 'https', 'mailto'];
+	/** Markup parsed first for a word-limited excerpt; the rest is only parsed if this is too short. */
+	private const EXCERPT_PREFIX_BYTES = 4096;
+
+	private const TINY_CHARS = 256;
+	private const COMPACT_CHARS = 512;
+	private const DETAILED_CHARS = 1024;
+	private const MODAL_BYTES = 8192;
+
+	/**
+	 * URL schemes accepted for links that a user may navigate to. None of them can run script in
+	 * the page. Keep in step with `setSafeHref()` in static/script.js.
+	 */
+	private const ALLOWED_URL_SCHEMES = ['http', 'https', 'mailto', 'ftp', 'magnet', 'tel'];
 
 	/** Elements removed together with everything they contain. */
 	private const DROPPED_SUBTREES = [
@@ -177,6 +188,26 @@ final class Sanitizer {
 		return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
 	}
 
+	/**
+	 * Word and sentence boundaries alone cannot limit unbroken text or scripts without spaces.
+	 * Only detailedSnippet is markup. The other fields are rendered with textContent.
+	 *
+	 * @return array{snippet:string,compactSnippet:string,detailedText:string,detailedSnippet:string}
+	 */
+	public static function excerpts(string $content): array {
+		$text = self::toText($content);
+		return [
+			'snippet' => self::limitCharacters(self::truncateWords($text, 15), self::TINY_CHARS),
+			'compactSnippet' => self::limitCharacters(self::truncateWords($text, 30), self::COMPACT_CHARS),
+			'detailedText' => self::limitCharacters(self::truncateSentences($text, 3), self::DETAILED_CHARS),
+			'detailedSnippet' => self::sanitizeHtml($content, 100),
+		];
+	}
+
+	private static function limitCharacters(string $text, int $limit): string {
+		return mb_strlen($text, 'UTF-8') > $limit ? mb_substr($text, 0, $limit - 1, 'UTF-8') . '…' : $text;
+	}
+
 	/** Truncate plain text to at most `$limit` whitespace/comma separated words. */
 	public static function truncateWords(string $text, int $limit): string {
 		if ($limit < 1) {
@@ -197,7 +228,7 @@ final class Sanitizer {
 		if ($limit < 1) {
 			return '';
 		}
-		$sentences = preg_split('/(?<=[.!?])\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY);
+		$sentences = preg_split('/(?<=[.!?])\s+/u', $text, $limit + 1, PREG_SPLIT_NO_EMPTY);
 		if ($sentences === false || count($sentences) <= $limit) {
 			return $text;
 		}
@@ -217,17 +248,24 @@ final class Sanitizer {
 			return '';
 		}
 
-		$root = self::loadFragment($html);
+		$root = null;
+		if ($wordLimit !== null && strlen($html) > self::EXCERPT_PREFIX_BYTES) {
+			$root = self::loadFilteredPrefix($html, $wordLimit);
+		}
+		$filtered = $root !== null;
+		$root ??= self::loadFragment($html);
 		if ($root === null) {
 			// Parsing failed; fall back to escaped plain text rather than emitting raw markup.
 			$text = self::toText($html);
 			if ($wordLimit !== null) {
 				$text = self::truncateWords($text, $wordLimit);
 			}
-			return htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+			return self::escapedExcerpt($text);
 		}
 
-		self::filterChildren($root);
+		if (!$filtered) {
+			self::filterChildren($root);
+		}
 		if ($wordLimit !== null) {
 			self::truncateNodeToWords($root, $wordLimit);
 		}
@@ -240,8 +278,35 @@ final class Sanitizer {
 		$result = '';
 		foreach (iterator_to_array($root->childNodes) as $child) {
 			$result .= (string)$doc->saveHTML($child);
+			// Attributes and empty elements can exceed the budget even after word trimming.
+			// Fall back to the filtered tree's text, never a partial tag or entity.
+			if (strlen($result) > self::MODAL_BYTES) {
+				return self::escapedExcerpt($root->textContent ?? '');
+			}
 		}
 		return trim($result);
+	}
+
+	/**
+	 * Parse and filter only the start of a long article, which usually holds the whole excerpt.
+	 *
+	 * More words than the limit are required, so the word the cut may have split is never kept.
+	 *
+	 * @return object|null The filtered root, or null when the prefix holds too little text.
+	 */
+	private static function loadFilteredPrefix(string $html, int $wordLimit): ?object {
+		$root = self::loadFragment(mb_strcut($html, 0, self::EXCERPT_PREFIX_BYTES, 'UTF-8'));
+		if ($root === null) {
+			return null;
+		}
+		self::filterChildren($root);
+		$words = preg_split('/\s+/u', $root->textContent ?? '', $wordLimit + 2, PREG_SPLIT_NO_EMPTY) ?: [];
+		return count($words) > $wordLimit ? $root : null;
+	}
+
+	/** At most six bytes per character after escaping, safely within the modal budget. */
+	private static function escapedExcerpt(string $text): string {
+		return htmlspecialchars(self::limitCharacters($text, self::DETAILED_CHARS), ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8');
 	}
 
 	/** Cut over-long markup on a character boundary so the parser always sees bounded input. */

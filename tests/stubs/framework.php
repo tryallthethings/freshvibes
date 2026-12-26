@@ -51,6 +51,17 @@ if (!class_exists('Minz_Log', false)) {
 	}
 }
 
+if (!class_exists('Minz_Translate', false)) {
+	final class Minz_Translate {
+		/** @var list<string> */
+		public static array $paths = [];
+
+		public static function registerPath(string $path): void {
+			self::$paths[] = $path;
+		}
+	}
+}
+
 if (!class_exists('Minz_Request', false)) {
 	final class Minz_Request {
 		/** @var array<string,mixed> */
@@ -168,13 +179,29 @@ if (!class_exists('Minz_ActionController', false)) {
 }
 
 if (!class_exists('FeedDouble', false)) {
-	/** The only part of `FreshRSS_Feed` the layout code reads. */
+	/** Subscription data read by the layout and JSON refresh actions. */
 	final class FeedDouble {
 		public function __construct(private readonly int $id) {
 		}
 
 		public function id(): int {
 			return $this->id;
+		}
+
+		public function name(): string {
+			return 'Feed ' . $this->id;
+		}
+
+		public function website(): string {
+			return 'https://example.test/';
+		}
+
+		public function favicon(): string {
+			return '';
+		}
+
+		public function nbNotRead(): int {
+			return 1;
 		}
 	}
 }
@@ -201,12 +228,24 @@ if (!class_exists('FreshRSS_Factory', false)) {
 		public static function createFeedDao(): FeedDaoDouble {
 			return new FeedDaoDouble();
 		}
+
+		public static function createEntryDao(): EntryDaoDouble {
+			return new EntryDaoDouble();
+		}
 	}
 }
 
 if (!class_exists('FreshRSS_Context', false)) {
 	final class FreshRSS_Context {
 		public static ?ConfigurationDouble $conf = null;
+		public static bool $anonymous = false;
+		public static int $state = 0;
+		public static string $sort = 'id';
+		public static string $order = 'DESC';
+
+		public static function systemConf(): object {
+			return (object)['allow_anonymous' => self::$anonymous];
+		}
 
 		public static function userConf(): ConfigurationDouble {
 			if (self::$conf === null) {

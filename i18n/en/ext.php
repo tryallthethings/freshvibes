@@ -137,9 +137,11 @@ return array(
 		'error_layout_too_large' => 'The dashboard layout is too large to be saved.',
 		'feed_already_in_tab' => 'This feed is already in the target tab.',
 		'session_expired' => 'Your session has expired. Please refresh the page.',
-		'settings_max_entries_cap_label' => 'Maximum articles loaded per feed',
-		'settings_max_entries_cap_help' => 'Hard limit applied to every feed, including those set to "Unlimited". '
-			. 'Lower this if your dashboard is slow or times out.',
+		'unlimited_warning' => '"Unlimited" loads every stored article at once. With many articles, the dashboard can become very slow '
+			. 'or fail to load. You can set a maximum in the extension settings.',
+		'settings_max_entries_cap_label' => 'Maximum articles for "Unlimited" feeds',
+		'settings_max_entries_cap_help' => 'Leave empty to load every stored article. '
+			. 'Set a maximum if your dashboard is slow or fails to load.',
 		'settings_empty_feeds_display_label' => 'Empty feeds display',
 		'settings_empty_feeds_display_help' => 'Choose how to display feeds with no articles',
 		'empty_feeds_show' => 'Show normally',

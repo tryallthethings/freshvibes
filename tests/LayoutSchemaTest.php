@@ -92,6 +92,33 @@ final class LayoutSchemaTest extends TestCase {
 		self::assertNull(LayoutSchema::validateColumns(['col1' => $many], $many, 1));
 	}
 
+	public function testFeedHeightHasABoundedCanonicalRepresentation(): void {
+		foreach (['fit', 'unlimited', '0', '300', '625.5', '10000'] as $value) {
+			self::assertSame($value, LayoutSchema::normalizeHeight($value));
+		}
+		self::assertSame('500', LayoutSchema::normalizeHeight('00500.00'));
+		self::assertSame('300', LayoutSchema::normalizeHeight('3e2'));
+		self::assertSame('0.5', LayoutSchema::normalizeHeight('.50'));
+		foreach ([null, '', '.', '-1', '-0.5', '10001', '10000.01', '1e100', '500px', str_repeat('0', 5000) . '300'] as $value) {
+			self::assertNull(LayoutSchema::normalizeHeight($value));
+		}
+	}
+
+	public function testDragMustPreserveTheTabsCurrentSubscriptions(): void {
+		$tab = ['columns' => ['col1' => ['1', 999], 'col2' => [2]]];
+		$merge = static fn(array $columns, array $subscribed = self::SUBSCRIBED): ?array
+			=> LayoutSchema::mergeTabColumns($tab, $columns, $subscribed);
+
+		self::assertSame(['col1' => [2, 1]], $merge(['col1' => [2, 1]]));
+		// Feeds that belong to another tab are a conflict.
+		self::assertNull($merge(['col1' => [1, 2, 3]]));
+		self::assertNull($merge(['col1' => [3, 2]]));
+		// Feeds the client did not know about keep their stored column and position.
+		self::assertSame(['col1' => [1], 'col2' => [2]], $merge(['col1' => [1], 'col2' => []]));
+		self::assertSame(['col1' => [1, 2], 'col2' => []], $merge(['col1' => [2], 'col2' => []]));
+		self::assertSame(['col1' => []], $merge(['col1' => []], []));
+	}
+
 	// ---------------------------------------------------------------- reorderTabs
 
 	/** @return list<array<string,mixed>> */

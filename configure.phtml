@@ -18,16 +18,11 @@ $refreshEnabledValue = $userConf->hasParam(FreshVibesViewExtension::REFRESH_ENAB
 	? $userConf->attributeBool(FreshVibesViewExtension::REFRESH_ENABLED_CONFIG_KEY)
 	: false;
 
-$refreshIntervalValue = $userConf->hasParam(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY)
-	? $userConf->attributeInt(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY)
-	: 15;
+$refreshIntervalValue = FreshVibesViewExtension::refreshInterval($userConf->attributeInt(FreshVibesViewExtension::REFRESH_INTERVAL_CONFIG_KEY));
 
-$dateFormatValue = $userConf->hasParam(FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY)
-	? $userConf->attributeString(FreshVibesViewExtension::DATE_FORMAT_CONFIG_KEY)
-	: FreshVibesViewExtension::DEFAULT_DATE_FORMAT;
+$dateFormatValue = FreshVibesViewExtension::dateFormat();
 
-$maxEntriesCapValue = $userConf->attributeInt(FreshVibesViewExtension::MAX_ENTRIES_CAP_CONFIG_KEY)
-	?: FreshVibesViewExtension::DEFAULT_MAX_ENTRIES_CAP;
+$maxEntriesCapValue = FreshVibesViewExtension::entriesCap() ?? '';
 
 $dateModeValue = $userConf->hasParam(FreshVibesViewExtension::DATE_MODE_CONFIG_KEY)
 	? $userConf->attributeString(FreshVibesViewExtension::DATE_MODE_CONFIG_KEY)
@@ -149,7 +144,7 @@ $allowCategorySortValue = $userConf->hasParam(FreshVibesViewExtension::ALLOW_CAT
 				type="number"
 				name="freshvibes_refresh_interval"
 				id="freshvibes_refresh_interval"
-				value="<?= (int)$refreshIntervalValue ?>"
+				value="<?= $refreshIntervalValue ?>"
 				min="<?= FreshVibesViewExtension::MIN_REFRESH_INTERVAL ?>"
 				max="<?= FreshVibesViewExtension::MAX_REFRESH_INTERVAL ?>" />
 			<p class="help">
@@ -186,7 +181,7 @@ $allowCategorySortValue = $userConf->hasParam(FreshVibesViewExtension::ALLOW_CAT
 				name="freshvibes_date_format"
 				id="freshvibes_date_format"
 				maxlength="<?= FreshVibesViewExtension::MAX_DATE_FORMAT_LENGTH ?>"
-				value="<?= htmlspecialchars((string)$dateFormatValue, ENT_QUOTES) ?>" />
+				value="<?= htmlspecialchars($dateFormatValue, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" />
 			<p class="help">
 				<?= _t('ext.FreshVibesView.settings_date_format_help') ?>
 			</p>

@@ -456,8 +456,11 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		}
 	}
 
-	// Only ever navigate to http(s). The server already filters these values, but validating at the
-	// sink keeps the guarantee local to the assignment and covers any stale cached payload.
+	// Only ever navigate to schemes that cannot run script in this page. The server already filters
+	// these values, but validating at the sink keeps the guarantee local to the assignment and covers
+	// any stale cached payload. Keep in step with ALLOWED_URL_SCHEMES in Models/Sanitizer.php.
+	const safeLinkProtocols = ['http:', 'https:', 'mailto:', 'ftp:', 'magnet:', 'tel:'];
+
 	function setSafeHref(element, value) {
 		if (!element) return;
 		if (!value) {
@@ -466,7 +469,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		}
 		try {
 			const parsed = new URL(value, window.location.origin);
-			if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+			if (safeLinkProtocols.includes(parsed.protocol)) {
 				element.href = parsed.href;
 				return;
 			}
@@ -820,50 +823,35 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 	// server currently holds.
 	//
 	// Named rather than inlined in the refresh loop so the path can be exercised without timers.
-	function applyRefreshedDocument(html) {
-		if (!html) return Promise.resolve();
+	async function applyRefreshedDocument(html, sequence = reorderSequence) {
+		if (!html || reorderPending || sequence !== reorderSequence) return;
 
-		// Skip update if user is interacting
-		if (document.querySelector('.tab-settings-menu.active, .feed-settings-editor.active, .fv-modal.active')) {
-			return Promise.resolve();
-		}
+		const isEditing = () => document.querySelector('.tab-settings-menu.active, .feed-settings-editor.active, .fv-modal.active');
+		if (isEditing()) return;
 
 		// Extract feeds data from the response
 		const parser = new DOMParser();
 		const doc = parser.parseFromString(html, 'text/html');
 		const feedsScript = doc.getElementById('feeds-data-script');
 
-		// Also update CSRF token during refresh
-		const freshvibesView = doc.querySelector('.freshvibes-view');
-		if (freshvibesView) {
-			const newToken = freshvibesView.getAttribute('data-freshvibes-csrf-token');
-			if (newToken && newToken !== currentCsrfToken) {
-				currentCsrfToken = newToken;
-			}
+		if (!feedsScript) return;
+		const feeds = JSON.parse(feedsScript.textContent);
+		const newToken = doc.querySelector('.freshvibes-view')?.getAttribute('data-freshvibes-csrf-token');
+		let data;
+		try {
+			data = await fetchLayout();
+		} catch (error) {
+			// A temporary layout failure should still allow articles to refresh.
+			handleAPIError('Refresh layout', error);
 		}
 
-		if (!feedsScript) return Promise.resolve();
-
-		state.feeds = JSON.parse(feedsScript.textContent);
-
-		// The feed list and the layout have to be adopted together. Refreshing only the feeds left
-		// a subscription added elsewhere unplaced in the client's layout; the renderer shows an
-		// unclaimed feed in the first visible tab anyway, so a drag there submitted more feeds than
-		// that tab holds and the save was rejected.
-		return fetchLayout()
-			.then(data => {
-				if (reorderPending) return;
-				adoptLayout(data.layout, data.active_tab_id);
-				render();
-			})
-			.catch(error => {
-				// Keep the refreshed articles even if the layout could not be re-read.
-				handleAPIError('Refresh layout', error);
-				renderTabs();
-				if (state.layout.some(t => t.id === state.activeTabId)) {
-					render();
-				}
-			});
+		// A reorder may have started and finished while either response was in flight.
+		// Stage all changes until both reads settle, including the failure path.
+		if (reorderPending || sequence !== reorderSequence || isEditing()) return;
+		if (newToken) currentCsrfToken = newToken;
+		state.feeds = feeds;
+		if (data) adoptLayout(data.layout, data.active_tab_id);
+		render();
 	}
 
 	function setupAutoRefresh() {
@@ -872,9 +860,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		const intervalMinutes = parseInt(settings.refreshInterval, 10) || 15;
 		const refreshMs = intervalMinutes * 60 * 1000;
 
-		// Auto-refresh re-requests this page rather than a dedicated endpoint, so it has no URL
-		// prerequisite. Requiring urls.refreshFeeds here made the loop unreachable once that
-		// (unused, now removed) endpoint stopped being published.
+		// The dashboard reads this page for the current token. The legacy JSON endpoint is optional.
 		if (!refreshEnabled || refreshMs <= 0) {
 			return;
 		}
@@ -890,6 +876,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				return;
 			}
 
+			const sequence = reorderSequence;
 			// Auto-refresh re-requests this page and reads its embedded JSON payload.
 			fetch(window.location.href, {
 				headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -904,7 +891,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					}
 					return res.text();
 				})
-				.then(html => applyRefreshedDocument(html))
+				.then(html => applyRefreshedDocument(html, sequence))
 				.catch(error => {
 					console.log('Refresh error:', error.message);
 				})
@@ -1596,6 +1583,12 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		}, 5000);
 	}
 
+	// The warning to confirm before choosing this article limit, or '' when none is needed.
+	function unlimitedWarning(limit) {
+		if (limit !== 'unlimited' || settings.hasEntriesCap === '1') return '';
+		return tr.unlimited_warning || '"Unlimited" loads every stored article at once, which can make the dashboard very slow.';
+	}
+
 	function activateTab(tabId, persist = true) {
 		if (!tabId) return;
 		state.activeTabId = tabId;
@@ -1620,7 +1613,9 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			window.history.replaceState(null, '', url);
 		}
 
-		if (persist) {
+		// Anonymous visitors can switch tabs, but only the owner's choice is remembered. The server
+		// refuses their save, which would otherwise be reported as an expired session.
+		if (persist && settings.isLoggedIn !== '0') {
 			api(urls.setActiveTab, { tab_id: tabId }).then(data => {
 				// The active tab is a convenience; a failed write only means the next page load
 				// starts elsewhere, so report it rather than disturbing the current view.
@@ -2652,6 +2647,15 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					const container = feedSettingsEditor.closest('.freshvibes-container');
 					const feedId = container.dataset.feedId;
 
+					// Ask before saving: a changed limit is stored and reloads the page right away.
+					if (e.target.matches('.feed-limit-select')) {
+						const warning = unlimitedWarning(e.target.value);
+						if (warning && !confirm(warning)) {
+							e.target.value = String(state.feeds[feedId].currentLimit);
+							return;
+						}
+					}
+
 					// --- Collect all current values from the editor ---
 					const settingsToSave = {
 						limit: feedSettingsEditor.querySelector('.feed-limit-select').value,
@@ -2804,7 +2808,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						max_height: document.getElementById('bulk-feed-maxheight').value
 					};
 
-					if (confirm(tr.confirm_bulk_apply_feeds)) {
+					if (confirm([unlimitedWarning(settings.limit), tr.confirm_bulk_apply_feeds].filter(Boolean).join('\n\n'))) {
 						api(urls.bulkApplyFeeds, settings)
 							.then(data => {
 								if (!isOk(data)) {

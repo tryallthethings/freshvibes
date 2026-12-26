@@ -25,6 +25,24 @@ final class LayoutSchema {
 	public const MAX_LAYOUT_PAYLOAD_BYTES = 262144;
 	public const MAX_FEED_HEIGHT = 10000;
 
+	/** Keep fractional pixel heights, but never copy arbitrary numeric strings into every feed. */
+	public static function normalizeHeight(?string $value): ?string {
+		if ($value === 'fit' || $value === 'unlimited') {
+			return $value;
+		}
+		if ($value === null || strlen($value) > strlen((string)self::MAX_FEED_HEIGHT) + 1 + PHP_FLOAT_DIG || !is_numeric($value)) {
+			return null;
+		}
+
+		// Existing CSS heights can include decimals or scientific notation. Check the
+		// value before converting it back to a compact string for storage.
+		$pixels = (float)$value;
+		if ($pixels < 0 || $pixels > self::MAX_FEED_HEIGHT) {
+			return null;
+		}
+		return $pixels === 0.0 ? '0' : (string)$pixels;
+	}
+
 	/**
 	 * Validate the `columns` object submitted for a single tab.
 	 *
@@ -81,6 +99,37 @@ final class LayoutSchema {
 			}
 		}
 
+		return $columns;
+	}
+
+	/**
+	 * A drag inside one tab may only rearrange its current subscriptions.
+	 *
+	 * Feeds the request left out stay where they are stored: a page opened before a subscription
+	 * was added cannot know about it. A feed the tab does not hold is a conflict, because accepting
+	 * it would undo a move made elsewhere. Unsubscribed IDs in older layouts are dropped.
+	 *
+	 * @param array<string,mixed> $tab
+	 * @param array<string,list<int>> $columns Output of validateColumns().
+	 * @param list<int> $subscribed
+	 * @return array<string,list<int>>|null The complete columns, or null on a conflict.
+	 */
+	public static function mergeTabColumns(array $tab, array $columns, array $subscribed): ?array {
+		$submitted = self::placedFeedIds([['columns' => $columns]]);
+		if (array_diff($submitted, self::placedFeedIds([$tab])) !== []) {
+			return null;
+		}
+
+		$missing = array_flip(array_diff($subscribed, $submitted));
+		foreach ((array)($tab['columns'] ?? []) as $key => $column) {
+			$target = isset($columns[$key]) ? $key : 'col1';
+			foreach (array_values((array)$column) as $position => $feedId) {
+				if (isset($missing[(int)$feedId])) {
+					unset($missing[(int)$feedId]);
+					array_splice($columns[$target], $position, 0, [(int)$feedId]);
+				}
+			}
+		}
 		return $columns;
 	}
 

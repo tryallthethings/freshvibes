@@ -66,12 +66,11 @@ class FreshVibesViewExtension extends Minz_Extension {
 	public const ALLOWED_LIMIT_VALUES = [5, 10, 15, 20, 25, 30, 40, 50, 'unlimited'];
 
 	/**
-	 * Hard ceiling applied to the per-feed query, including for feeds configured as `unlimited`.
-	 * Without it a single dashboard request can materialise every stored entry of every feed:
-	 * FreshRSS only emits a SQL LIMIT when the value is greater than zero.
+	 * Optional maximum for feeds configured as `unlimited`. Without one, a dashboard request loads
+	 * every stored entry of those feeds, so the client warns before `unlimited` is selected.
+	 * The minimum equals the largest numeric feed limit, so a maximum never affects those.
 	 */
 	public const MAX_ENTRIES_CAP_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_max_entries_cap';
-	public const DEFAULT_MAX_ENTRIES_CAP = 500;
 	public const MIN_MAX_ENTRIES_CAP = 50;
 	public const MAX_MAX_ENTRIES_CAP = 5000;
 
@@ -99,9 +98,43 @@ class FreshVibesViewExtension extends Minz_Extension {
 		return self::EXT_ID;
 	}
 
+	/** Apply the timer bounds to existing configurations as well as new submissions. */
+	public static function refreshInterval(?int $minutes): int {
+		return max(self::MIN_REFRESH_INTERVAL, min(self::MAX_REFRESH_INTERVAL, $minutes ?: self::DEFAULT_REFRESH_INTERVAL));
+	}
+
+	/** The maximum number of articles for `unlimited` feeds, or null when the user has not set one. */
+	public static function entriesCap(): ?int {
+		$cap = FreshRSS_Context::userConf()->attributeInt(self::MAX_ENTRIES_CAP_CONFIG_KEY);
+		return $cap === null ? null : self::boundEntriesCap($cap);
+	}
+
+	/** Zero is what an empty form field arrives as, and means no maximum. */
+	private static function boundEntriesCap(int $cap): ?int {
+		return $cap === 0 ? null : max(self::MIN_MAX_ENTRIES_CAP, min(self::MAX_MAX_ENTRIES_CAP, $cap));
+	}
+
+	/**
+	 * Register the translations with English underneath them.
+	 *
+	 * FreshRSS falls back to English only when a language is missing altogether; a single missing
+	 * string is shown as its key. `i18n-fallback` holds nothing but English, so it always loads as
+	 * English, and the selected language registered after it overrides every string it does have.
+	 */
+	private function registerTranslations(): void {
+		Minz_Translate::registerPath(__DIR__ . '/i18n-fallback');
+		$this->registerTranslates();
+	}
+
+	/** Reverse the single ENT_COMPAT encoding used by Minz_Request and existing user files. */
+	public static function dateFormat(): string {
+		$stored = FreshRSS_Context::userConf()->attributeString(self::DATE_FORMAT_CONFIG_KEY);
+		return htmlspecialchars_decode($stored ?: self::DEFAULT_DATE_FORMAT, ENT_COMPAT);
+	}
+
 	#[\Override]
 	public function init(): void {
-		$this->registerTranslates();
+		$this->registerTranslations();
 		$this->registerController(self::CONTROLLER_NAME_BASE);
 		$this->registerViews();
 		$this->registerHook('nav_reading_modes', [self::class, 'addReadingMode']);
@@ -196,7 +229,7 @@ class FreshVibesViewExtension extends Minz_Extension {
 	 */
 	#[\Override]
 	public function handleConfigureAction(): void {
-		$this->registerTranslates();
+		$this->registerTranslations();
 
 		if (Minz_Request::isPost()) {
 			$userConf = FreshRSS_Context::userConf();
@@ -204,18 +237,18 @@ class FreshVibesViewExtension extends Minz_Extension {
 			$userConf->_attribute(self::REFRESH_ENABLED_CONFIG_KEY, Minz_Request::paramBoolean('freshvibes_refresh_enabled'));
 
 			// Bound the interval so a crafted or mistyped value cannot schedule a runaway poll.
-			$refreshInterval = Minz_Request::paramInt('freshvibes_refresh_interval') ?: self::DEFAULT_REFRESH_INTERVAL;
-			$refreshInterval = max(self::MIN_REFRESH_INTERVAL, min(self::MAX_REFRESH_INTERVAL, $refreshInterval));
+			$refreshInterval = self::refreshInterval(Minz_Request::paramInt('freshvibes_refresh_interval'));
 			$userConf->_attribute(self::REFRESH_INTERVAL_CONFIG_KEY, $refreshInterval);
 
-			$dateFormat = trim(Minz_Request::paramString('freshvibes_date_format'));
-			if ($dateFormat === '' || mb_strlen($dateFormat) > self::MAX_DATE_FORMAT_LENGTH) {
+			// Count the typed characters before encoding for the existing storage format.
+			$dateFormat = Minz_Request::paramString('freshvibes_date_format', true);
+			if ($dateFormat === '' || !mb_check_encoding($dateFormat, 'UTF-8') || mb_strlen($dateFormat, 'UTF-8') > self::MAX_DATE_FORMAT_LENGTH) {
 				$dateFormat = self::DEFAULT_DATE_FORMAT;
 			}
-			$userConf->_attribute(self::DATE_FORMAT_CONFIG_KEY, $dateFormat);
+			$userConf->_attribute(self::DATE_FORMAT_CONFIG_KEY, htmlspecialchars($dateFormat, ENT_COMPAT, 'UTF-8'));
 
-			$entriesCap = Minz_Request::paramInt('freshvibes_max_entries_cap') ?: self::DEFAULT_MAX_ENTRIES_CAP;
-			$entriesCap = max(self::MIN_MAX_ENTRIES_CAP, min(self::MAX_MAX_ENTRIES_CAP, $entriesCap));
+			// Left empty, no maximum is stored.
+			$entriesCap = self::boundEntriesCap(Minz_Request::paramInt('freshvibes_max_entries_cap'));
 			$userConf->_attribute(self::MAX_ENTRIES_CAP_CONFIG_KEY, $entriesCap);
 
 			$mode = Minz_Request::paramStringNull('freshvibes_view_mode') ?? 'custom';

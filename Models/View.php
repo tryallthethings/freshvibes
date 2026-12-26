@@ -41,6 +41,7 @@ final class View extends \Minz_View {
 	public string $dateMode;
 	public string $entryClickMode;
 	public string $feedUrl;
+	public string $refreshFeedsUrl;
 	public string $getLayoutUrl;
 	public string $html_url;
 	public string $markFeedReadUrl;

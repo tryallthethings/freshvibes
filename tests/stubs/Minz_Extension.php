@@ -28,5 +28,6 @@ abstract class Minz_Extension {
 
 	/** Called by `handleConfigureAction()`; the real one loads the extension's translations. */
 	protected function registerTranslates(): void {
+		Minz_Translate::registerPath('selected language');
 	}
 }
