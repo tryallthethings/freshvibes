@@ -225,17 +225,14 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		];
 
 		foreach ($defaults as $key => $value) {
-			$storedValue = $userConf->param($key);
-
-
-			if (!$userConf->hasParam($key) || $storedValue === null) {
+			if (!$userConf->hasParam($key)) {
 				// Condition 1: Key is missing or its value is null. Set the default.
 				$userConf->_attribute($key, $value);
 				$configChanged = true;
-			} elseif (is_bool($value) && !is_bool($storedValue)) {
+			} elseif (is_bool($value) && $userConf->attributeBool($key) === null) {
 				// Condition 2: It's a boolean setting, but the stored type is wrong (e.g. int).
 				// Coerce the existing value to a boolean to migrate it.
-				$userConf->_attribute($key, (bool)$storedValue);
+				$userConf->_attribute($key, (bool)($userConf->attributeInt($key) ?? $userConf->attributeString($key)));
 				$configChanged = true;
 			}
 		}
@@ -261,7 +258,7 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 			];
 
 			foreach ($feedDefaults as $key => $value) {
-				if (!$userConf->hasParam($key) || $userConf->param($key) === null) {
+				if (!$userConf->hasParam($key)) {
 					$userConf->_attribute($key, $value);
 					$configChanged = true;
 				}
