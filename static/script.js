@@ -716,6 +716,17 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		return api(urls.saveFeedSettings, payload);
 	}
 
+	// Settings are previewed before they are saved. When a save fails, redraw the feed from its last
+	// saved settings and say why, so a refused value does not look accepted until the next reload.
+	function undoFeedSettingsPreview(container, data) {
+		const feed = state.feeds[container.dataset.feedId];
+		if (!feed) return;
+		container.replaceWith(createFeedContainer(feed, container.dataset.sourceTabId));
+		// These failures already show their own notice.
+		if (data.requiresAuth || data.networkError) return;
+		alert(data.message || tr.error_applying_settings || 'Error applying settings. Please try again.');
+	}
+
 	function handleAPIError(context, error) {
 		console.error(`FreshVibesView: ${context}`, error);
 		if (error.requiresAuth) {
@@ -1876,6 +1887,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						if (feed) {
 							feed.currentMaxHeight = String(finalHeight);
 						}
+					} else {
+						undoFeedSettingsPreview(container, data);
 					}
 				});
 			}
@@ -2705,6 +2718,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 							if (String(oldLimit) !== String(feed.currentLimit) || oldDisplayMode !== feed.currentDisplayMode) {
 								reloadDebounce(() => location.reload(), 500);
 							}
+						} else {
+							undoFeedSettingsPreview(container, data);
 						}
 					});
 				}

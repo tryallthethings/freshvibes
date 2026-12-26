@@ -452,3 +452,19 @@ test('the unlimited warning appears only without a configured maximum', () => {
 	assert.equal(warn('unlimited', '1'), '');
 	assert.equal(warn('50', '0'), '');
 });
+
+test('a refused feed setting is redrawn from the saved one and explained', () => {
+	const undo = data => {
+		const seen = { alerts: [] };
+		const container = { dataset: { feedId: '7', sourceTabId: 'A' }, replaceWith: node => { seen.node = node; } };
+		new Function('state', 'tr', 'createFeedContainer', 'alert', 'container', 'data',
+			`${extract('undoFeedSettingsPreview')}\nundoFeedSettingsPreview(container, data);`)(
+			{ feeds: { 7: { id: 7, currentMaxHeight: '325.5' } } }, { error_applying_settings: 'generic' },
+			(feed, tabId) => `${feed.currentMaxHeight} in ${tabId}`, text => seen.alerts.push(text), container, data
+		);
+		return seen;
+	};
+	assert.deepEqual(undo({ message: 'Invalid value' }), { alerts: ['Invalid value'], node: '325.5 in A' });
+	assert.deepEqual(undo({}).alerts, ['generic']);
+	assert.deepEqual(undo({ networkError: true }), { alerts: [], node: '325.5 in A' });
+});
