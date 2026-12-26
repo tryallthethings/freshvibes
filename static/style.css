@@ -12,6 +12,7 @@
 	/* Extension-specific variables with fallbacks from base theme */
 	--freshvibes-border-radius: var(--border-radius, 0.25rem);
 	--freshvibes-transition-duration: 0.2s;
+	--freshvibes-entry-transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 	--freshvibes-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 
 	/* Color mappings with fallbacks */
@@ -63,7 +64,7 @@
 	.freshvibes-view[data-animations="enabled"] .entry-excerpt {
 		position: relative;
 		left: 0;
-		transition: left 0.2s ease;
+		transition: left var(--freshvibes-entry-transition);
 	}
 
 	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-title,
@@ -95,11 +96,13 @@
 
 .freshvibes-view[data-animations="disabled"] {
 	--freshvibes-transition-duration: 0s;
+	--freshvibes-entry-transition: 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.freshvibes-view {
 		--freshvibes-transition-duration: 0s;
+		--freshvibes-entry-transition: 0s;
 	}
 }
 
@@ -1029,7 +1032,7 @@ input[type="color"] {
 	background-color: rgba(128, 128, 128, 0.2);
 	box-shadow: inset 3px 0 0 var(--freshvibes-accent-primary);
 	opacity: 0;
-	transition: opacity var(--freshvibes-transition-duration) ease;
+	transition: opacity var(--freshvibes-entry-transition);
 	pointer-events: none;
 }
 
@@ -1049,10 +1052,12 @@ input[type="color"] {
 	}
 }
 
-/* Entry Actions */
+/* Entry Actions. The box reaches to the edge of the feed container and clips the buttons sliding in. */
 .entry-actions {
+	padding: 4px 12px 4px 4px;
+	overflow: hidden;
 	position: absolute;
-	right: 0;
+	right: -12px;
 	top: 50%;
 	transform: translateY(-50%);
 	display: flex;
@@ -1070,8 +1075,8 @@ input[type="color"] {
 	border: 1px solid var(--freshvibes-text-secondary);
 	border-radius: var(--freshvibes-border-radius);
 	cursor: pointer;
-	transition: opacity var(--freshvibes-transition-duration) ease, transform var(--freshvibes-transition-duration) ease,
-		visibility var(--freshvibes-transition-duration), background-color var(--freshvibes-transition-duration) ease;
+	transition: opacity var(--freshvibes-entry-transition), transform var(--freshvibes-entry-transition),
+		visibility var(--freshvibes-entry-transition), background-color var(--freshvibes-transition-duration) ease;
 	align-items: center;
 	justify-content: center;
 	pointer-events: auto;
@@ -1086,7 +1091,7 @@ input[type="color"] {
 .entry-action-btn:not(.is-pinned) {
 	visibility: hidden;
 	opacity: 0;
-	transform: translateX(6px);
+	transform: translateX(var(--freshvibes-slide-distance, 76px));
 }
 
 .entry-item:hover .entry-action-btn:not(.is-pinned) {
@@ -1103,7 +1108,7 @@ input[type="color"] {
 
 /* In tiny mode these buttons take the place of the date instead of covering half of it. */
 .entry-main + .entry-date {
-	transition: opacity var(--freshvibes-transition-duration) ease;
+	transition: opacity var(--freshvibes-entry-transition);
 }
 
 .entry-item:hover:has(.entry-action-btn:not(.is-pinned)) .entry-main + .entry-date {
@@ -1128,6 +1133,10 @@ input[type="color"] {
 	fill: currentColor;
 }
 
+.entry-action-btn:not(:hover) .action-icon-unread svg {
+	color: #e74c3c; /* Same red as the FreshRSS icon */
+}
+
 .entry-action-btn:not(:hover) .action-icon-star svg {
 	color: var(--freshvibes-favorite-color);
 }
@@ -1142,9 +1151,15 @@ input[type="color"] {
 	padding-right: 70px;
 }
 
+.freshvibes-view[data-pinned-actions="1"] {
+	--freshvibes-slide-distance: 34px;
+}
+
 .entry-action-btn.is-pinned {
-	/* Outermost, so a button that appears on hover slides in beside it. */
+	/* Outermost and on top, so a button that appears on hover slides out from behind it. */
 	order: 1;
+	position: relative;
+	z-index: 1;
 }
 
 /* Action button states */
