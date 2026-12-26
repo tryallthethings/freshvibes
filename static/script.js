@@ -1286,7 +1286,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		entryModal.classList.add('active');
 
 		if (!entry.isRead && urls.markRead) {
-			const btn = li.querySelector('.entry-action-btn');
+			const btn = li.querySelector('.entry-action-btn[data-action="toggle"]');
 			if (btn) {
 				btn.classList.add('is-read');
 				btn.title = tr.mark_unread || 'Mark as unread';

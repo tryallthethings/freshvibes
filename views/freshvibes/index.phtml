@@ -53,6 +53,9 @@ $settingsArray = [
 	"hasEntriesCap" => FreshVibesViewExtension::entriesCap() !== null ? '1' : '0',
 ];
 
+// Buttons that are always shown need space reserved beside the entry text; see style.css.
+$pinnedActions = count(array_keys([$this->readButtonMode, $this->favoriteButtonMode], 'always', true));
+
 // JSON encode then htmlspecialchars the entire JSON string
 $urlsJson = htmlspecialchars(json_encode($urlsArray, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_TAG | JSON_HEX_QUOT), ENT_QUOTES);
 $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_TAG | JSON_HEX_QUOT), ENT_QUOTES);
@@ -63,6 +66,7 @@ $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSO
 	data-freshvibes-urls='<?= $urlsJson ?>'
 	data-freshvibes-settings='<?= $settingsJson ?>'
 	data-animations="<?= $this->animationsEnabled ? 'enabled' : 'disabled' ?>"
+	data-pinned-actions="<?= $pinnedActions ?>"
 	data-empty-feeds="<?= htmlspecialchars($this->emptyFeedsDisplay, ENT_QUOTES) ?>"
 	data-layout="<?= htmlspecialchars($this->dashboardLayout, ENT_QUOTES) ?>"
 	data-freshvibes-csrf-token="<?= htmlspecialchars(FreshRSS_Auth::csrfToken(), ENT_QUOTES); ?>">
@@ -87,16 +91,21 @@ $settingsJson = htmlspecialchars(json_encode($settingsArray, JSON_HEX_APOS | JSO
 		?>
 	</div>
 
+	<?php // Inline icons in the theme's text color: the FreshRSS image files are hardly visible on dark themes. ?>
 	<template id="template-entry-actions">
 		<div class="entry-actions">
-			<button type="button" class="entry-action-btn" data-action="toggle">
-				<span class="action-icon action-icon-read"><?= _i('read') ?></span>
-				<span class="action-icon action-icon-unread"><?= _i('unread') ?></span>
+			<?php if ($this->readButtonMode !== 'never'): ?>
+			<button type="button" class="entry-action-btn<?= $this->readButtonMode === 'always' ? ' is-pinned' : '' ?>" data-action="toggle">
+				<span class="action-icon action-icon-read"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 6.5v7.25h12.5V6.5L8 1.9z" /><path d="M1.75 6.75L8 10.75l6.25-4" /></svg></span>
+				<span class="action-icon action-icon-unread"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 3.25h12.5v9.5H1.75z" /><path d="M1.75 3.75L8 8.75l6.25-5" /></svg></span>
 			</button>
-			<button type="button" class="entry-action-btn entry-fav-btn" data-action="favorite" title="<?= _t('ext.FreshVibesView.mark_favorite', _t('conf.shortcut.mark_favorite')) ?>">
-				<span class="action-icon action-icon-star"><?= _i('starred') ?></span>
-				<span class="action-icon action-icon-unstar"><?= _i('non-starred') ?></span>
+			<?php endif; ?>
+			<?php if ($this->favoriteButtonMode !== 'never'): ?>
+			<button type="button" class="entry-action-btn entry-fav-btn<?= $this->favoriteButtonMode === 'always' ? ' is-pinned' : '' ?>" data-action="favorite" title="<?= _t('ext.FreshVibesView.mark_favorite', _t('conf.shortcut.mark_favorite')) ?>">
+				<span class="action-icon action-icon-star"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6l1.95 4.1 4.45.6-3.25 3.1.8 4.45L8 11.7l-3.95 2.15.8-4.45L1.6 6.3l4.45-.6z" /></svg></span>
+				<span class="action-icon action-icon-unstar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6l1.95 4.1 4.45.6-3.25 3.1.8 4.45L8 11.7l-3.95 2.15.8-4.45L1.6 6.3l4.45-.6z" /></svg></span>
 			</button>
+			<?php endif; ?>
 		</div>
 	</template>
 

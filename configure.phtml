@@ -48,6 +48,9 @@ $entryClickModeValue = $userConf->hasParam(FreshVibesViewExtension::ENTRY_CLICK_
 	? $userConf->attributeString(FreshVibesViewExtension::ENTRY_CLICK_MODE_CONFIG_KEY)
 	: 'modal';
 
+$readButtonValue = FreshVibesViewExtension::entryButtonMode(FreshVibesViewExtension::READ_BUTTON_CONFIG_KEY);
+$favoriteButtonValue = FreshVibesViewExtension::entryButtonMode(FreshVibesViewExtension::FAVORITE_BUTTON_CONFIG_KEY);
+
 $newFeedPositionValue = $userConf->hasParam(FreshVibesViewExtension::NEW_FEED_POSITION_CONFIG_KEY)
 	? $userConf->attributeString(FreshVibesViewExtension::NEW_FEED_POSITION_CONFIG_KEY)
 	: 'bottom';
@@ -287,6 +290,50 @@ $allowCategorySortValue = $userConf->hasParam(FreshVibesViewExtension::ALLOW_CAT
 			</select>
 			<p class="help">
 				<?= _t('ext.FreshVibesView.settings_entry_click_mode_help') ?>
+			</p>
+		</div>
+	</div>
+
+	<div class="form-group">
+		<label class="group-name" for="freshvibes_read_button">
+			<?= _t('ext.FreshVibesView.settings_read_button_label') ?>
+		</label>
+		<div class="group-controls">
+			<select name="freshvibes_read_button" id="freshvibes_read_button">
+				<option value="always" <?= $readButtonValue === 'always' ? 'selected' : '' ?>>
+					<?= _t('ext.FreshVibesView.entry_button_always') ?>
+				</option>
+				<option value="hover" <?= $readButtonValue === 'hover' ? 'selected' : '' ?>>
+					<?= _t('ext.FreshVibesView.entry_button_hover') ?>
+				</option>
+				<option value="never" <?= $readButtonValue === 'never' ? 'selected' : '' ?>>
+					<?= _t('ext.FreshVibesView.entry_button_never') ?>
+				</option>
+			</select>
+			<p class="help">
+				<?= _t('ext.FreshVibesView.settings_read_button_help') ?>
+			</p>
+		</div>
+	</div>
+
+	<div class="form-group">
+		<label class="group-name" for="freshvibes_favorite_button">
+			<?= _t('ext.FreshVibesView.settings_favorite_button_label') ?>
+		</label>
+		<div class="group-controls">
+			<select name="freshvibes_favorite_button" id="freshvibes_favorite_button">
+				<option value="always" <?= $favoriteButtonValue === 'always' ? 'selected' : '' ?>>
+					<?= _t('ext.FreshVibesView.entry_button_always') ?>
+				</option>
+				<option value="hover" <?= $favoriteButtonValue === 'hover' ? 'selected' : '' ?>>
+					<?= _t('ext.FreshVibesView.entry_button_hover') ?>
+				</option>
+				<option value="never" <?= $favoriteButtonValue === 'never' ? 'selected' : '' ?>>
+					<?= _t('ext.FreshVibesView.entry_button_never') ?>
+				</option>
+			</select>
+			<p class="help">
+				<?= _t('ext.FreshVibesView.settings_favorite_button_help') ?>
 			</p>
 		</div>
 	</div>

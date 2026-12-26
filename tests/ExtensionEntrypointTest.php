@@ -57,6 +57,8 @@ final class ExtensionEntrypointTest extends TestCase {
 			'freshvibes_max_entries_cap' => '250',
 			'freshvibes_view_mode' => 'categories',
 			'freshvibes_entry_click_mode' => 'external',
+			'freshvibes_read_button' => 'always',
+			'freshvibes_favorite_button' => 'never',
 			'freshvibes_date_mode' => 'relative',
 			'freshvibes_new_feed_position' => 'top',
 			'freshvibes_empty_feeds_display' => 'hide_completely',
@@ -109,6 +111,21 @@ final class ExtensionEntrypointTest extends TestCase {
 		self::assertNull(FreshVibesViewExtension::entriesCap());
 	}
 
+	/** The two buttons are configured separately, and existing installations keep the hover behaviour. */
+	public function testEntryButtonsAreConfiguredIndependently(): void {
+		$read = FreshVibesViewExtension::READ_BUTTON_CONFIG_KEY;
+		$favorite = FreshVibesViewExtension::FAVORITE_BUTTON_CONFIG_KEY;
+		self::assertSame('hover', FreshVibesViewExtension::entryButtonMode($read));
+		self::assertSame('hover', FreshVibesViewExtension::entryButtonMode($favorite));
+
+		$this->extension->handleConfigureAction();
+		self::assertSame('always', FreshVibesViewExtension::entryButtonMode($read));
+		self::assertSame('never', FreshVibesViewExtension::entryButtonMode($favorite));
+
+		$this->conf->data[$read] = 'not-a-mode';
+		self::assertSame('hover', FreshVibesViewExtension::entryButtonMode($read));
+	}
+
 	public function testEnglishIsRegisteredBeforeTheSelectedLanguage(): void {
 		Minz_Translate::$paths = [];
 		$this->extension->handleConfigureAction();
@@ -136,6 +153,7 @@ final class ExtensionEntrypointTest extends TestCase {
 			'freshvibes_date_format' => str_repeat('Y', FreshVibesViewExtension::MAX_DATE_FORMAT_LENGTH + 1),
 			'freshvibes_view_mode' => 'not-a-mode',
 			'freshvibes_entry_click_mode' => 'not-a-mode',
+			'freshvibes_read_button' => 'not-a-mode',
 			'freshvibes_dashboard_layout' => 'not-a-layout',
 		]);
 
@@ -155,6 +173,8 @@ final class ExtensionEntrypointTest extends TestCase {
 		);
 		self::assertSame('custom', $this->conf->data[FreshVibesViewExtension::MODE_CONFIG_KEY]);
 		self::assertSame('modal', $this->conf->data[FreshVibesViewExtension::ENTRY_CLICK_MODE_CONFIG_KEY]);
+		self::assertSame('hover', $this->conf->data[FreshVibesViewExtension::READ_BUTTON_CONFIG_KEY]);
+		self::assertSame('hover', $this->conf->data[FreshVibesViewExtension::FAVORITE_BUTTON_CONFIG_KEY]);
 		self::assertSame(
 			FreshVibesViewExtension::DEFAULT_DASHBOARD_LAYOUT,
 			$this->conf->data[FreshVibesViewExtension::DASHBOARD_LAYOUT_CONFIG_KEY]

@@ -34,6 +34,10 @@ class FreshVibesViewExtension extends Minz_Extension {
 	public const CONFIRM_TAB_DELETE_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_confirm_tab_delete';
 	public const ENTRY_CLICK_MODE_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_entry_click_mode';
 	public const ENTRY_CLICK_MODES = ['modal', 'external'];
+	public const READ_BUTTON_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_read_button';
+	public const FAVORITE_BUTTON_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_favorite_button';
+	public const ENTRY_BUTTON_MODES = ['always', 'hover', 'never'];
+	public const DEFAULT_ENTRY_BUTTON_MODE = 'hover';
 
 	public const CATEGORY_MAX_HEIGHT_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_category_feed_max_height';
 	public const MAX_HEIGHT_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_feed_max_height';
@@ -107,6 +111,12 @@ class FreshVibesViewExtension extends Minz_Extension {
 	public static function entriesCap(): ?int {
 		$cap = FreshRSS_Context::userConf()->attributeInt(self::MAX_ENTRIES_CAP_CONFIG_KEY);
 		return $cap === null ? null : self::boundEntriesCap($cap);
+	}
+
+	/** When an entry button is shown. Configurations saved before the setting existed keep showing it on hover. */
+	public static function entryButtonMode(string $configKey): string {
+		$mode = FreshRSS_Context::userConf()->attributeString($configKey);
+		return in_array($mode, self::ENTRY_BUTTON_MODES, true) ? $mode : self::DEFAULT_ENTRY_BUTTON_MODE;
 	}
 
 	/** Zero is what an empty form field arrives as, and means no maximum. */
@@ -264,6 +274,10 @@ class FreshVibesViewExtension extends Minz_Extension {
 			// so an unexpected value can never reach the renderer or the saved configuration.
 			$enums = [
 				self::ENTRY_CLICK_MODE_CONFIG_KEY => ['freshvibes_entry_click_mode', self::ENTRY_CLICK_MODES, 'modal'],
+				self::READ_BUTTON_CONFIG_KEY => ['freshvibes_read_button', self::ENTRY_BUTTON_MODES, self::DEFAULT_ENTRY_BUTTON_MODE],
+				self::FAVORITE_BUTTON_CONFIG_KEY => [
+					'freshvibes_favorite_button', self::ENTRY_BUTTON_MODES, self::DEFAULT_ENTRY_BUTTON_MODE,
+				],
 				self::DATE_MODE_CONFIG_KEY => ['freshvibes_date_mode', self::DATE_MODES, self::DEFAULT_DATE_MODE],
 				self::NEW_FEED_POSITION_CONFIG_KEY => ['freshvibes_new_feed_position', self::NEW_FEED_POSITIONS, self::DEFAULT_NEW_FEED_POSITION],
 				self::EMPTY_FEEDS_DISPLAY_CONFIG_KEY => [
