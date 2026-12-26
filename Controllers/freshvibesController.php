@@ -157,14 +157,15 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$this->view->currentSort = FreshRSS_Context::$sort;
 		$this->view->currentOrder = FreshRSS_Context::$order;
 		$this->view->feedsData = $feedsData;
-		$this->view->getLayoutUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'getlayout'], 'json', false);
-		$this->view->saveLayoutUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'savelayout'], 'json', false);
-		$this->view->saveFeedSettingsUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'savefeedsettings'], 'json', false);
-		$this->view->tabActionUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'updatetab'], 'json', false);
-		$this->view->moveFeedUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'movefeed'], 'json', false);
-		$this->view->setActiveTabUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'setactivetab'], 'json', false);
-		$this->view->markFeedReadUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'markfeedread'], 'json', false);
-		$this->view->markTabReadUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'marktabread'], 'json', false);
+		// FreshRSS 1.31.1 matches action names case-sensitively, so these must be spelled like the methods.
+		$this->view->getLayoutUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'getLayout'], 'json', false);
+		$this->view->saveLayoutUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'saveLayout'], 'json', false);
+		$this->view->saveFeedSettingsUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'saveFeedSettings'], 'json', false);
+		$this->view->tabActionUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'updateTab'], 'json', false);
+		$this->view->moveFeedUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'moveFeed'], 'json', false);
+		$this->view->setActiveTabUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'setActiveTab'], 'json', false);
+		$this->view->markFeedReadUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'markFeedRead'], 'json', false);
+		$this->view->markTabReadUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'markTabRead'], 'json', false);
 		$this->view->markReadUrl = Minz_Url::display(['c' => 'entry', 'a' => 'read'], 'json', false);
 		$this->view->bookmarkUrl = Minz_Url::display(['c' => 'entry', 'a' => 'bookmark'], 'json', false);
 		$this->view->searchAuthorUrl = Minz_Url::display(['a' => 'normal'], 'html', false);
@@ -187,7 +188,7 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		$this->view->categorySettingsUrl = Minz_Url::display() . '?c=category&a=update&id=';
 		$this->view->dashboardLayout = $userConf->attributeString(FreshVibesViewExtension::DASHBOARD_LAYOUT_CONFIG_KEY) ?: 'tabs';
 		$this->view->allowCategorySort = $userConf->attributeBool(FreshVibesViewExtension::ALLOW_CATEGORY_SORT_CONFIG_KEY) ?? false;
-		$this->view->saveCategoryOrderUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'savecategoryorder'], 'json', false);
+		$this->view->saveCategoryOrderUrl = Minz_Url::display(['c' => $controllerParam, 'a' => 'saveCategoryOrder'], 'json', false);
 
 		$tags = FreshRSS_Context::labels(true);
 		$this->view->tags = $tags;
