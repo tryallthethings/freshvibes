@@ -1,0 +1,41 @@
+name: Release zip
+
+# Builds freshvibes-<version>.zip from the released tag and attaches it to the release.
+# What goes in is controlled by the export-ignore entries in .gitattributes.
+on:
+  release:
+    types: [ published ]
+
+permissions:
+  contents: write
+
+jobs:
+
+  zip:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+    - name: Git checkout released tag
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        ref: refs/tags/${{ github.event.release.tag_name }}
+        persist-credentials: false
+
+    - name: Check that the tag matches metadata.json
+      run: |
+        version=$(jq -r .version metadata.json)
+        if [ "$version" != "$TAG" ]; then
+          echo "::error::Tag $TAG does not match version $version in metadata.json"
+          exit 1
+        fi
+
+    - name: Build zip
+      run: |
+        git archive --format=zip --output="freshvibes-$TAG.zip" HEAD
+        unzip -l "freshvibes-$TAG.zip"
+
+    - name: Attach zip to the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "$TAG" "freshvibes-$TAG.zip" --clobber --repo "$GITHUB_REPOSITORY"
