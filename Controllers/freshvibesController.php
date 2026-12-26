@@ -345,9 +345,9 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 
 					// Add any missing feeds from this category
 					$existingFeedIds = [];
-					foreach ($columns as $colFeeds) {
-						if (is_array($colFeeds)) {
-							foreach ($colFeeds as $fid) {
+					foreach ($columns as $columnFeeds) {
+						if (is_array($columnFeeds)) {
+							foreach ($columnFeeds as $fid) {
 								$existingFeedIds[strval($fid)] = true;
 							}
 						}
