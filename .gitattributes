@@ -1,0 +1,14 @@
+# Files left out of the release zip (`git archive`). Anything not listed here ships.
+/.editorconfig export-ignore
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/.vscode export-ignore
+/CONTRIBUTING.md export-ignore
+/composer.json export-ignore
+/composer.lock export-ignore
+/crowdin.yml export-ignore
+/phpcs.xml export-ignore
+/phpstan.dist.neon export-ignore
+/phpunit.xml.dist export-ignore
+/tests export-ignore
