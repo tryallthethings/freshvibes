@@ -355,7 +355,7 @@ final class SanitizerTest extends TestCase {
 		$result = Sanitizer::excerpts($sample);
 		self::assertSame(15, str_word_count($result['snippet']));
 		self::assertSame(30, str_word_count($result['compactSnippet']));
-		self::assertSame('Short sentence. Short sentence. Short sentence.…', $result['detailedText']);
+		self::assertSame(trim(str_repeat('Short sentence. ', 25)) . '…', $result['detailedText']);
 		self::assertStringStartsWith('<p>', $result['detailedSnippet']);
 		self::assertSame(100, str_word_count(strip_tags($result['detailedSnippet'])));
 	}
@@ -390,9 +390,10 @@ final class SanitizerTest extends TestCase {
 		self::assertSame('a b…', Sanitizer::truncateWords('a b c d', 2));
 	}
 
-	public function testTruncateSentencesAppendsEllipsisOnlyWhenCutting(): void {
-		self::assertSame('One. Two.', Sanitizer::truncateSentences('One. Two.', 3));
-		self::assertSame('One. Two.…', Sanitizer::truncateSentences('One. Two. Three. Four.', 2));
+	public function testDetailedTextKeepsPunctuationAndDoesNotStopAtShortSentences(): void {
+		$text = 'Hi. Yes. No. First, second, ' . trim(str_repeat('word ', 60));
+		$expected = 'Hi. Yes. No. First, second, ' . trim(str_repeat('word ', 45)) . '…';
+		self::assertSame($expected, Sanitizer::excerpts("<p>$text</p>")['detailedText']);
 	}
 
 	// ---------------------------------------------------------------- FV-MAINT-03

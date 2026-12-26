@@ -37,7 +37,7 @@ final class Sanitizer {
 	 * Hard bound on the markup handed to the parser or to the plain-text reducer.
 	 *
 	 * A single entry's stored content is not bounded by anything the extension controls: it comes
-	 * from whatever a publisher put in the feed. The word and sentence limits bound the *output*,
+	 * from whatever a publisher put in the feed. The word limits bound the *output*,
 	 * not the cost of parsing the input, and neither does the per-feed article cap. Cutting on a
 	 * character boundary keeps the remainder valid UTF-8, and the allow-list filter discards the
 	 * partial tag the cut may leave behind.
@@ -189,7 +189,7 @@ final class Sanitizer {
 	}
 
 	/**
-	 * Word and sentence boundaries alone cannot limit unbroken text or scripts without spaces.
+	 * Word boundaries alone cannot limit unbroken text or scripts without spaces.
 	 * Only detailedSnippet is markup. The other fields are rendered with textContent.
 	 *
 	 * @return array{snippet:string,compactSnippet:string,detailedText:string,detailedSnippet:string}
@@ -199,7 +199,7 @@ final class Sanitizer {
 		return [
 			'snippet' => self::limitCharacters(self::truncateWords($text, 15), self::TINY_CHARS),
 			'compactSnippet' => self::limitCharacters(self::truncateWords($text, 30), self::COMPACT_CHARS),
-			'detailedText' => self::limitCharacters(self::truncateSentences($text, 3), self::DETAILED_CHARS),
+			'detailedText' => self::limitCharacters(self::truncateWords($text, 50, '\s'), self::DETAILED_CHARS),
 			'detailedSnippet' => self::sanitizeHtml($content, 100),
 		];
 	}
@@ -208,12 +208,18 @@ final class Sanitizer {
 		return mb_strlen($text, 'UTF-8') > $limit ? mb_substr($text, 0, $limit - 1, 'UTF-8') . '…' : $text;
 	}
 
-	/** Truncate plain text to at most `$limit` whitespace/comma separated words. */
-	public static function truncateWords(string $text, int $limit): string {
+	/**
+	 * Truncate plain text to at most `$limit` words.
+	 *
+	 * A cut text is joined with spaces, so separators other than whitespace are lost from it.
+	 *
+	 * @param string $separators Characters between words, as regex character class content.
+	 */
+	public static function truncateWords(string $text, int $limit, string $separators = '\s,'): string {
 		if ($limit < 1) {
 			return '';
 		}
-		$words = preg_split('/[\s,]+/u', $text, $limit + 1, PREG_SPLIT_NO_EMPTY);
+		$words = preg_split('/[' . $separators . ']+/u', $text, $limit + 1, PREG_SPLIT_NO_EMPTY);
 		if ($words === false) {
 			return $text;
 		}
@@ -221,18 +227,6 @@ final class Sanitizer {
 			return $text;
 		}
 		return implode(' ', array_slice($words, 0, $limit)) . '…';
-	}
-
-	/** Truncate plain text to at most `$limit` sentences. */
-	public static function truncateSentences(string $text, int $limit): string {
-		if ($limit < 1) {
-			return '';
-		}
-		$sentences = preg_split('/(?<=[.!?])\s+/u', $text, $limit + 1, PREG_SPLIT_NO_EMPTY);
-		if ($sentences === false || count($sentences) <= $limit) {
-			return $text;
-		}
-		return implode(' ', array_slice($sentences, 0, $limit)) . '…';
 	}
 
 	/**
