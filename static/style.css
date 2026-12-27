@@ -513,6 +513,11 @@ input.tab-icon-input {
 	z-index: 1;
 }
 
+/* An open feed editor can reach up over the tabs on small screens. */
+.freshvibes-panels:has(.feed-settings-editor.active) {
+	z-index: 3;
+}
+
 .freshvibes-panel {
 	display: none;
 }
@@ -1714,13 +1719,11 @@ input.tab-icon-input {
 	border: 1px solid var(--freshvibes-border-color);
 	border-radius: var(--freshvibes-border-radius);
 	box-shadow: var(--freshvibes-box-shadow);
-	/* Positions the dropdown relative to its wrapper, taking it out of the normal flow. */
-	position: absolute;
-	top: 100%;
-	left: 0;
-	right: 0;
+	/* Fixed, so the scrolling editor and modal around it cannot cut it off. script.js places it. */
+	position: fixed;
+	box-sizing: border-box;
+	overflow-y: auto;
 	z-index: 60;
-	margin-top: 2px;
 	/* Ensures consistent background and border with other popups. */
 	background-color: var(--freshvibes-background-secondary);
 }

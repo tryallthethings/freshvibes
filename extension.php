@@ -96,6 +96,11 @@ class FreshVibesViewExtension extends Minz_Extension {
 	public const CATEGORY_TAB_FONT_COLOR_CONFIG_PREFIX = self::CONTROLLER_NAME_BASE . '_category_tab_fontcolor_';
 	public const FEED_HEADER_COLOR_CONFIG_PREFIX = self::CONTROLLER_NAME_BASE . '_feed_headercolor_';
 	public const CATEGORY_FEED_HEADER_COLOR_CONFIG_PREFIX = self::CONTROLLER_NAME_BASE . '_category_feed_headercolor_';
+
+	// Up to 1.10.0, the untouched color pickers were saved as if the user had chosen these colors.
+	public const LEGACY_DEFAULT_BG_COLOR = '#f0f0f0';
+	public const LEGACY_DEFAULT_ICON_COLOR = '#000000';
+	public const LEGACY_COLORS_CLEARED_CONFIG_KEY = self::CONTROLLER_NAME_BASE . '_legacy_colors_cleared';
 	// --- End Constants ---
 
 	public function getId(): string {

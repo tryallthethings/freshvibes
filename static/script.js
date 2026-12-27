@@ -535,6 +535,22 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		freshvibesView.querySelectorAll('input[type="color"][data-reset="1"]').forEach(resetColorInput);
 	});
 
+	// Place each open picker on the roomier side of its input. It scrolls if even that is too small.
+	function positionHeightPickers() {
+		document.querySelectorAll('.fv-height-picker.active').forEach(picker => {
+			const rect = picker.previousElementSibling.getBoundingClientRect();
+			const above = rect.top - 12;
+			const below = window.innerHeight - rect.bottom - 12;
+			picker.style.left = `${rect.left}px`;
+			picker.style.width = `${rect.width}px`;
+			// The full height including borders, without resetting the limit: that would undo scrolling in the picker.
+			const height = picker.scrollHeight + picker.offsetHeight - picker.clientHeight;
+			const useBelow = height <= below || below >= above;
+			picker.style.maxHeight = `${Math.max(0, useBelow ? below : above)}px`;
+			picker.style.top = `${useBelow ? rect.bottom + 2 : rect.top - 2 - Math.min(height, above)}px`;
+		});
+	}
+
 	function setupHeightPickerHandler(activePickers) {
 		return function (e) {
 			const heightInput = e.target.closest('.feed-maxheight-input, #bulk-feed-maxheight');
@@ -568,6 +584,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				picker.classList.toggle('active');
 				if (picker.classList.contains('active')) {
 					activePickers.set(container, picker);
+					positionHeightPickers();
 				} else {
 					activePickers.delete(container);
 				}
@@ -2360,6 +2377,9 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		}
 		heightPickerHandler = setupHeightPickerHandler(activePickers);
 		document.addEventListener('click', heightPickerHandler);
+		// Capture, because scrolling inside the editor or the modal does not bubble.
+		window.addEventListener('scroll', positionHeightPickers, true);
+		window.addEventListener('resize', positionHeightPickers);
 
 		freshvibesView.addEventListener('click', e => {
 			const actionBtn = e.target.closest('.entry-action-btn');
@@ -2803,9 +2823,11 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				document.getElementById('apply-bulk-tab-settings')?.addEventListener('click', () => {
 					const tabColorInput = document.getElementById('bulk-tab-bg-color');
 					const settings = {
-						num_columns: document.getElementById('bulk-tab-columns').value,
-						bg_color: colorOverride(tabColorInput)
+						num_columns: document.getElementById('bulk-tab-columns').value
 					};
+
+					// Omitting an untouched swatch preserves each tab's saved background. Empty resets it.
+					if (tabColorInput.dataset.changed) settings.bg_color = colorOverride(tabColorInput);
 
 					if (confirm(tr.confirm_bulk_apply_tabs)) {
 						api(urls.bulkApplyTabs, settings)

@@ -63,6 +63,66 @@ final class ControllerActionsTest extends TestCase {
 		}
 	}
 
+	public function testBulkTabColorIsKeptSetOrReset(): void {
+		$config = [
+			'freshvibes_layout' => [
+				['id' => 'A', 'name' => 'A', 'num_columns' => 1, 'columns' => ['col1' => [1, 2, 3]]],
+				['id' => 'B', 'name' => 'B', 'num_columns' => 1, 'columns' => ['col1' => []]],
+			],
+			'freshvibes_tab_bgcolor_A' => '#112233',
+			'freshvibes_tab_fontcolor_A' => '#ffffff',
+		];
+		$expected = [
+			[[], ['#112233', '#ffffff', null, null]],
+			[['bg_color' => ''], [null, null, null, null]],
+			[['bg_color' => '#ffee88'], ['#ffee88', '#000000', '#ffee88', '#000000']],
+		];
+		foreach ($expected as [$color, $stored]) {
+			$post = ['num_columns' => '2'] + $color;
+			$result = $this->request('bulkTabs', compact('config', 'post'));
+			self::assertSame('success', $result['body']['status']);
+			self::assertSame($stored, array_map(static fn(string $key): ?string => $result['config'][$key] ?? null, [
+				'freshvibes_tab_bgcolor_A', 'freshvibes_tab_fontcolor_A', 'freshvibes_tab_bgcolor_B', 'freshvibes_tab_fontcolor_B',
+			]));
+		}
+
+		$post = ['num_columns' => '2', 'bg_color' => 'red'];
+		self::assertSame(400, $this->request('bulkTabs', compact('config', 'post'))['status']);
+	}
+
+	public function testLegacyDefaultColorsAreClearedOnceInBothModes(): void {
+		$legacy = [
+			'freshvibes_feed_headercolor_1' => '#f0f0f0',
+			'freshvibes_category_feed_headercolor_1' => '#f0f0f0',
+			'freshvibes_tab_bgcolor_A' => '#f0f0f0',
+			'freshvibes_tab_fontcolor_A' => '#000000',
+			'freshvibes_category_tab_bgcolor_cat-1' => '#f0f0f0',
+			'freshvibes_category_tab_fontcolor_cat-1' => '#000000',
+		];
+		$custom = [
+			'freshvibes_feed_headercolor_2' => '#203050',
+			'freshvibes_tab_bgcolor_B' => '#ffee88',
+			'freshvibes_tab_fontcolor_B' => '#000000',
+		];
+		$config = $legacy + $custom + [
+			'freshvibes_layout' => [['id' => 'A', 'icon' => '#', 'icon_color' => '#000000'], ['id' => 'B', 'icon' => '@', 'icon_color' => '#aa0000']],
+			'freshvibes_category_layout' => [['id' => 'cat-1', 'icon' => '*', 'icon_color' => '#000000']],
+		];
+		$first = $this->request('initialize', compact('config'));
+		self::assertSame(1, $first['writes']);
+		self::assertSame([], array_intersect_key($first['config'], $legacy));
+		self::assertSame($custom, array_intersect_key($first['config'], $custom));
+		self::assertSame(['', '#aa0000'], array_column($first['config']['freshvibes_layout'], 'icon_color'));
+		self::assertSame(['#', '@'], array_column($first['config']['freshvibes_layout'], 'icon'));
+		self::assertSame([''], array_column($first['config']['freshvibes_category_layout'], 'icon_color'));
+
+		// The same color chosen afterwards is a real choice.
+		$config = ['freshvibes_feed_headercolor_1' => '#f0f0f0'] + $first['config'];
+		$second = $this->request('initialize', compact('config'));
+		self::assertSame(0, $second['writes']);
+		self::assertSame('#f0f0f0', $second['config']['freshvibes_feed_headercolor_1']);
+	}
+
 	public function testLegacyRefreshPreservesKeysAndHonoursUnlimitedFeeds(): void {
 		$config = [
 			'freshvibes_mode' => 'categories',
