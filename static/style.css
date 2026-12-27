@@ -1759,6 +1759,29 @@ input.tab-icon-input {
    MOBILE RESPONSIVE
    ======================================== */
 
+/* Swage wraps its toolbar on small screens only for the FreshRSS article views. Elsewhere it limits
+   the height to one row, so the second row would cover the dashboard tabs. Use its article view layout. */
+@media (max-width: 840px) {
+	.theme_Swage.controller_freshvibes .nav_menu {
+		padding-inline-end: 3rem; /* Room for the settings gear, which stays in the corner. */
+		display: flex;
+		height: auto !important;
+		flex-wrap: wrap;
+		align-items: center;
+		row-gap: 2px;
+	}
+
+	.theme_Swage.controller_freshvibes .nav_menu .mark-read-menu,
+	.theme_Swage.controller_freshvibes .nav_menu #actualize,
+	.theme_Swage.controller_freshvibes .nav_menu #nav_menu_actions,
+	.theme_Swage.controller_freshvibes .nav_menu #nav_menu_views,
+	.theme_Swage.controller_freshvibes .nav_menu #toggle-order,
+	.theme_Swage.controller_freshvibes .nav_menu #nav_menu_sort,
+	.theme_Swage.controller_freshvibes .nav_menu #nav_menu_sort .dropdown {
+		position: static;
+	}
+}
+
 @media (max-width: 600px) {
 
 	/* Tab adjustments */
