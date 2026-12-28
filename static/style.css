@@ -1587,15 +1587,9 @@ input.tab-icon-input {
 	position: relative;
 	align-items: center;
 	cursor: pointer;
-	transition: all var(--freshvibes-transition-duration) ease;
 	margin-left: 8px;
-	flex: 0 1 auto;
+	flex: 0 0 auto;
 	box-sizing: border-box;
-}
-
-.moved-subscription-buttons:hover {
-	background: transparent;
-	border-color: transparent;
 }
 
 .subscription-icon {
@@ -1605,13 +1599,25 @@ input.tab-icon-input {
 	line-height: 1;
 }
 
+/* Opens on top of the "+" without widening it. Otherwise the tab row could wrap and move the buttons
+   away from the pointer, which closes them again. script.js keeps the panel inside the window. */
 .subscription-buttons {
+	padding: 0 3px;
+	background: var(--freshvibes-background-primary);
 	display: none;
+	color: var(--freshvibes-text-primary); /* Dark lets hovered buttons inherit their color. */
+	height: 34px;
+	border: 1px solid var(--freshvibes-border-color);
+	border-radius: var(--freshvibes-border-radius);
+	box-shadow: var(--freshvibes-box-shadow);
+	position: absolute;
+	top: -1px;
+	inset-inline-start: -1px;
+	z-index: 1;
+	box-sizing: border-box;
+	align-items: center;
 	gap: 4px;
-}
-
-.moved-subscription-buttons:hover .subscription-icon {
-	display: none;
+	cursor: default;
 }
 
 .moved-subscription-buttons:hover .subscription-buttons {
@@ -1622,12 +1628,19 @@ input.tab-icon-input {
 	margin: 0;
 	padding: 2px 8px;
 	display: flex;
+	flex: none;
 	height: 26px;
 	font-size: 0.9em;
 	white-space: nowrap;
 	line-height: 1.2;
 	box-sizing: border-box;
 	align-items: center;
+}
+
+/* Swage sizes these two for its sidebar, which cut them off here. */
+.subscription-buttons #btn-subscription,
+.subscription-buttons #btn-add {
+	width: auto;
 }
 
 /*
@@ -2057,8 +2070,13 @@ input.tab-icon-input {
 	}
 
 	.moved-subscription-buttons .subscription-buttons {
+		padding: 0;
+		background: transparent;
 		display: flex;
-		margin-left: 0;
+		border: none;
+		box-shadow: none;
+		position: static;
+		transform: none !important; /* Set by script.js on wider screens. */
 	}
 
 	.moved-subscription-buttons {

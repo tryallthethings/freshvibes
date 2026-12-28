@@ -551,6 +551,15 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		});
 	}
 
+	// The panel opens over the "+" button. Shift it when it would leave the window.
+	function positionSubscriptionButtons([{ target: panel }]) {
+		panel.style.transform = '';
+		const rect = panel.getBoundingClientRect();
+		if (!rect.width) return;
+		const shift = Math.max(10 - rect.left, Math.min(0, document.documentElement.clientWidth - 10 - rect.right));
+		if (shift && getComputedStyle(panel).position === 'absolute') panel.style.transform = `translateX(${shift}px)`;
+	}
+
 	function setupHeightPickerHandler(activePickers) {
 		return function (e) {
 			const heightInput = e.target.closest('.feed-maxheight-input, #bulk-feed-maxheight');
@@ -2369,6 +2378,10 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				}
 			}
 		});
+
+		// Runs when the panel opens, and again when its icon has loaded and made it wider.
+		const subscriptionPanel = document.querySelector('.subscription-buttons');
+		if (subscriptionPanel) new ResizeObserver(positionSubscriptionButtons).observe(subscriptionPanel);
 
 		const activePickers = new Map();
 		// Remove old handler if exists
