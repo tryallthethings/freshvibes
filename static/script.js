@@ -479,30 +479,85 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		element.removeAttribute('href');
 	}
 
-	function resetColorInput(colorInput, defaultColor = '#f0f0f0') {
-		// Validate hex color format
-		const isValidHex = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(defaultColor);
-		const safeColor = isValidHex ? defaultColor : '#f0f0f0';
+	// FreshRSS themes use different variables. Sample their shared article markup
+	// so literal colors and system preferences follow the same path.
+	function applyTheme() {
+		const row = document.createElement('div');
+		row.className = 'flux';
+		row.hidden = true;
+		const link = document.createElement('a');
+		link.href = '#';
+		const input = document.createElement('input');
+		row.append(link, input);
+		freshvibesView.before(row);
 
-		colorInput.value = safeColor;
-		if (colorInput.dataset) {
-			colorInput.dataset.reset = '1';
-		}
-		return safeColor;
+		// Prefer a solid article background, falling back to the page underneath.
+		// A transparent row works in a list but would let content show through a menu.
+		const background = [row, document.body, document.documentElement]
+			.map(element => getComputedStyle(element).backgroundColor)
+			.find(color => !color.startsWith('rgba(') && !color.includes('/'));
+		const root = document.documentElement.style;
+		root.setProperty('--freshvibes-background-primary', background || '#fff');
+		root.setProperty('--freshvibes-text-primary', getComputedStyle(row).color);
+		root.setProperty('--freshvibes-text-secondary', getComputedStyle(input).color);
+		root.setProperty('--freshvibes-accent-primary', getComputedStyle(link).color);
+
+		// Read the actual header swatch, including CSS color-mix() when supported.
+		row.className = 'freshvibes-tab';
+		const style = getComputedStyle(row);
+		const defaults = { background: toHex(style.backgroundColor), text: toHex(style.color) };
+		row.remove();
+		return defaults;
 	}
 
-	function getColorFromComputedStyle(className) {
-		const temp = document.createElement('div');
-		temp.className = className;
-		document.body.appendChild(temp);
-		const style = window.getComputedStyle(temp).backgroundColor;
-		document.body.removeChild(temp);
+	function toHex(color) {
+		// Computed sRGB colors serialize as either rgb(0..255) or color(srgb 0..1).
+		const scale = color.startsWith('color(srgb ') ? 255 : 1;
+		const channels = color.match(/[\d.]+/g);
+		if (!channels || channels.length < 3) return '#000000';
+		return '#' + channels.slice(0, 3).map(n => Math.round(Number(n) * scale).toString(16).padStart(2, '0')).join('');
+	}
 
-		const rgb = style.match(/\d+/g);
-		if (rgb) {
-			return '#' + rgb.map(x => parseInt(x).toString(16).padStart(2, '0')).join('');
-		}
-		return '#f0f0f0';
+	let themeDefaults = applyTheme();
+
+	// Show the current theme in the picker without saving it as an override.
+	function resetColorInput(input) {
+		input.value = input.classList.contains('tab-icon-color-input') ? themeDefaults.text : themeDefaults.background;
+		input.dataset.reset = '1';
+	}
+
+	function colorOverride(input) {
+		return input.dataset.reset ? '' : input.value;
+	}
+
+	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+		themeDefaults = applyTheme();
+		freshvibesView.querySelectorAll('input[type="color"][data-reset="1"]').forEach(resetColorInput);
+	});
+
+	// Place each open picker on the roomier side of its input. It scrolls if even that is too small.
+	function positionHeightPickers() {
+		document.querySelectorAll('.fv-height-picker.active').forEach(picker => {
+			const rect = picker.previousElementSibling.getBoundingClientRect();
+			const above = rect.top - 12;
+			const below = window.innerHeight - rect.bottom - 12;
+			picker.style.left = `${rect.left}px`;
+			picker.style.width = `${rect.width}px`;
+			// The full height including borders, without resetting the limit: that would undo scrolling in the picker.
+			const height = picker.scrollHeight + picker.offsetHeight - picker.clientHeight;
+			const useBelow = height <= below || below >= above;
+			picker.style.maxHeight = `${Math.max(0, useBelow ? below : above)}px`;
+			picker.style.top = `${useBelow ? rect.bottom + 2 : rect.top - 2 - Math.min(height, above)}px`;
+		});
+	}
+
+	// The panel opens over the "+" button. Shift it when it would leave the window.
+	function positionSubscriptionButtons([{ target: panel }]) {
+		panel.style.transform = '';
+		const rect = panel.getBoundingClientRect();
+		if (!rect.width) return;
+		const shift = Math.max(10 - rect.left, Math.min(0, document.documentElement.clientWidth - 10 - rect.right));
+		if (shift && getComputedStyle(panel).position === 'absolute') panel.style.transform = `translateX(${shift}px)`;
 	}
 
 	function setupHeightPickerHandler(activePickers) {
@@ -538,6 +593,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				picker.classList.toggle('active');
 				if (picker.classList.contains('active')) {
 					activePickers.set(container, picker);
+					positionHeightPickers();
 				} else {
 					activePickers.delete(container);
 				}
@@ -754,7 +810,10 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		const iconInput = link.querySelector('.tab-icon-input');
 		if (iconInput) iconInput.value = tab.icon || '';
 		const colorInput = link.querySelector('.tab-icon-color-input');
-		if (colorInput) colorInput.value = tab.icon_color || '#000000';
+		if (colorInput) {
+			if (tab.icon_color) colorInput.value = tab.icon_color;
+			else resetColorInput(colorInput);
+		}
 
 		const settingsButton = link.querySelector('.tab-settings-button');
 		if (settingsButton) {
@@ -779,13 +838,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			if (tab.bg_color) {
 				bgColorInput.value = tab.bg_color;
 			} else {
-				// Set default color from computed styles
-				const tempTab = document.createElement('div');
-				tempTab.className = 'freshvibes-tab';
-				document.body.appendChild(tempTab);
-				document.body.removeChild(tempTab);
-				const defaultColor = getColorFromComputedStyle('freshvibes-tab');
-				resetColorInput(bgColorInput, defaultColor);
+				resetColorInput(bgColorInput);
 			}
 		}
 
@@ -1130,8 +1183,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				if (feed.currentHeaderColor) {
 					headerColorInput.value = feed.currentHeaderColor;
 				} else {
-					// Set a light gray default that matches the visual appearance
-					headerColorInput.value = '#f0f0f0';
+					resetColorInput(headerColorInput);
 				}
 			}
 
@@ -1878,7 +1930,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				saveFeedSettings(feedId, {
 					limit: editor.querySelector('.feed-limit-select').value,
 					fontSize: editor.querySelector('.feed-fontsize-select').value,
-					headerColor: editor.querySelector('.feed-header-color-input').value,
+					headerColor: colorOverride(editor.querySelector('.feed-header-color-input')),
 					maxHeight: String(finalHeight),
 					displayMode: editor.querySelector('.feed-display-mode-select').value,
 				}).then(data => {
@@ -1938,7 +1990,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					menu.classList.add('active');
 
 					const menuRect = menu.getBoundingClientRect();
-					const tabRect = tab.getBoundingClientRect();
+					const anchorRect = settingsButton.parentElement.getBoundingClientRect();
 
 					// Revert temporary style before applying final position
 					// Correct position only if it overflows the viewport
@@ -1951,7 +2003,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					if (menuRect.left < 10) {
 						// Switch to left-based positioning when it hits the left edge
 						menu.style.right = 'auto';
-						menu.style.left = `${10 - tabRect.left}px`;
+						menu.style.left = `${10 - anchorRect.left}px`;
 					}
 
 					// Now that position is finalized, make it visible
@@ -2047,21 +2099,9 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 						saveTabColors(tabId, '', '').then(data => {
 							if (data.status === 'success') {
-								// Reset color‐picker to default computed style
-								const tempTab = document.createElement('div');
-								tempTab.className = 'freshvibes-tab';
-								document.body.appendChild(tempTab);
-								const defaultBg = window.getComputedStyle(tempTab).backgroundColor;
-								document.body.removeChild(tempTab);
-
-								const rgb = defaultBg.match(/\d+/g);
-								if (rgb) {
-									const hex = '#' + rgb.map(x => parseInt(x).toString(16).padStart(2, '0')).join('');
-									resetColorInput(colorInput, hex);
-								}
+								resetColorInput(colorInput);
 							}
-						})
-							;
+						});
 					}
 					return;
 				}
@@ -2145,7 +2185,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					// Check vertical position
 					if (editorRect.bottom > window.innerHeight - 10) {
 						// Position above the button instead
-						editor.style.top = `${buttonRect.top - editorRect.height - 5}px`;
+						editor.style.top = `${Math.max(10, buttonRect.top - editorRect.height - 5)}px`;
 					}
 				} else {
 					// Reset positioning when closing
@@ -2307,32 +2347,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				const resetBtn = e.target.closest('.color-reset');
 				const colorInput = resetBtn.previousElementSibling;
 
-				if (colorInput.classList.contains('tab-bg-color-input')) {
-					e.stopPropagation();
-					const tabEl = resetBtn.closest('.freshvibes-tab');
-					const tabId = tabEl.dataset.tabId;
-
-					applyTabColors(tabEl, '', '');
-
-					// Save: Send empty values to the server to signify a reset
-					saveTabColors(tabId, '', '').then(data => {
-						if (data.status === 'success') {
-							// Reset color-picker to default computed style
-							const tempTab = document.createElement('div');
-							tempTab.className = 'freshvibes-tab';
-							document.body.appendChild(tempTab);
-							const defaultBg = window.getComputedStyle(tempTab).backgroundColor;
-							document.body.removeChild(tempTab);
-
-							const rgb = defaultBg.match(/\d+/g);
-							if (rgb) {
-								const hex = '#' + rgb.map(x => parseInt(x).toString(16).padStart(2, '0')).join('');
-								resetColorInput(colorInput, hex);
-							}
-						}
-					})
-						;
-				} else if (colorInput.classList.contains('feed-header-color-input')) {
+				if (colorInput.classList.contains('feed-header-color-input')) {
 					const container = resetBtn.closest('.freshvibes-container');
 					const feedId = container.dataset.feedId;
 					const header = container.querySelector('.freshvibes-container-header');
@@ -2364,6 +2379,10 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			}
 		});
 
+		// Runs when the panel opens, and again when its icon has loaded and made it wider.
+		const subscriptionPanel = document.querySelector('.subscription-buttons');
+		if (subscriptionPanel) new ResizeObserver(positionSubscriptionButtons).observe(subscriptionPanel);
+
 		const activePickers = new Map();
 		// Remove old handler if exists
 		if (heightPickerHandler) {
@@ -2371,6 +2390,9 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 		}
 		heightPickerHandler = setupHeightPickerHandler(activePickers);
 		document.addEventListener('click', heightPickerHandler);
+		// Capture, because scrolling inside the editor or the modal does not bubble.
+		window.addEventListener('scroll', positionHeightPickers, true);
+		window.addEventListener('resize', positionHeightPickers);
 
 		freshvibesView.addEventListener('click', e => {
 			const actionBtn = e.target.closest('.entry-action-btn');
@@ -2521,7 +2543,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					const iconInput = tabEl.querySelector('.tab-icon-input');
 					const colorInput = tabEl.querySelector('.tab-icon-color-input');
 					const iconVal = iconInput ? iconInput.value.trim() : '';
-					const colorVal = colorInput ? colorInput.value : '#000000';
+					const colorVal = colorInput ? colorOverride(colorInput) : '';
 
 					api(urls.tabAction, { operation: 'set_icon', tab_id: tabId, icon: iconVal, color: colorVal }).then(data => {
 						if (data.status === 'success') {
@@ -2538,6 +2560,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						}
 					});
 				} else if (e.target.classList.contains('tab-bg-color-input')) {
+					delete e.target.dataset.reset;
 					const tabEl = e.target.closest('.freshvibes-tab');
 					if (!tabEl) return;
 					const tabId = tabEl.dataset.tabId;
@@ -2571,6 +2594,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 
 			inputContainer.addEventListener('input', e => {
 				if (e.target.classList.contains('tab-bg-color-input')) {
+					delete e.target.dataset.reset;
 					const tabEl = e.target.closest('.freshvibes-tab');
 					if (!tabEl) return;
 					const bgColor = e.target.value;
@@ -2579,6 +2603,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				}
 
 				if (e.target.classList.contains('tab-icon-color-input')) {
+					delete e.target.dataset.reset;
 					const tabEl = e.target.closest('.freshvibes-tab');
 					if (!tabEl) return;
 					const iconSpan = tabEl.querySelector('.tab-icon');
@@ -2594,32 +2619,15 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 			let activeIconInput = null;
 
 			if (iconPicker) {
-				tabsContainer.addEventListener('click', e => {
-					if (e.target.classList.contains('tab-icon-input')) {
-						e.stopPropagation();
-						activeIconInput = e.target;
-						const rect = e.target.getBoundingClientRect();
-						iconPicker.style.left = `${rect.left}px`;
-						iconPicker.style.top = `${rect.bottom + 5}px`;
-						iconPicker.classList.add('active');
-					}
-				});
 				freshvibesView.addEventListener('click', e => {
-					if (e.target.classList.contains('tab-icon-input')) {
-						e.stopPropagation();
-						activeIconInput = e.target;
-						const rect = e.target.getBoundingClientRect();
-						if (freshvibesView.getAttribute('data-layout') === 'vertical') {
-							const container = document.querySelector('.freshvibes-vertical-container');
-							const containerRect = container.getBoundingClientRect();
-							iconPicker.style.left = `${rect.left - containerRect.left}px`;
-							iconPicker.style.top = `${rect.bottom - containerRect.top + 5}px`;
-						} else {
-							iconPicker.style.left = `${rect.left}px`;
-							iconPicker.style.top = `${rect.bottom + 5}px`;
-						}
-						iconPicker.classList.add('active');
-					}
+					if (!e.target.classList.contains('tab-icon-input')) return;
+					activeIconInput = e.target;
+					const rect = activeIconInput.getBoundingClientRect();
+					iconPicker.classList.add('active');
+					const left = Math.min(rect.left, window.innerWidth - iconPicker.offsetWidth - 10);
+					const top = Math.min(rect.bottom + 5, window.innerHeight - iconPicker.offsetHeight - 10);
+					iconPicker.style.left = `${Math.max(10, left)}px`;
+					iconPicker.style.top = `${Math.max(10, top)}px`;
 				});
 				iconPicker.addEventListener('click', e => {
 					if (e.target.dataset.icon && activeIconInput) {
@@ -2635,11 +2643,12 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				if (!e.target.closest('.tab-icon-input') && !e.target.closest('#tab-icon-picker')) {
 					iconPicker?.classList.remove('active');
 				}
-			});
+			}, true);
 
 			// Add live preview for feed header colors
 			freshvibesView.addEventListener('input', e => {
 				if (e.target.classList.contains('feed-header-color-input')) {
+					delete e.target.dataset.reset;
 					const container = e.target.closest('.freshvibes-container');
 					const header = container.querySelector('.freshvibes-container-header');
 					const color = e.target.value;
@@ -2675,13 +2684,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						fontSize: feedSettingsEditor.querySelector('.feed-fontsize-select').value,
 						maxHeight: feedSettingsEditor.querySelector('.feed-maxheight-input').value,
 						displayMode: feedSettingsEditor.querySelector('.feed-display-mode-select').value,
-						headerColor: feedSettingsEditor.querySelector('.feed-header-color-input').value
+						headerColor: colorOverride(feedSettingsEditor.querySelector('.feed-header-color-input'))
 					};
-
-					// If the header color is the default placeholder, treat it as a reset.
-					if (settingsToSave.headerColor === '#f0f0f0') {
-						settingsToSave.headerColor = '';
-					}
 
 					// --- Live Preview Logic ---
 					container.className = 'freshvibes-container'; // Reset classes
@@ -2794,23 +2798,13 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					}
 				});
 
-				const feedColorInput = document.getElementById('bulk-feed-header-color');
-				if (feedColorInput) {
-					resetColorInput(feedColorInput);
-					feedColorInput.dataset.reset = '';
-					feedColorInput.addEventListener('input', () => {
-						feedColorInput.dataset.reset = '';
+				bulkSettingsModal.querySelectorAll('input[type="color"]').forEach(input => {
+					resetColorInput(input);
+					input.addEventListener('input', () => {
+						input.dataset.changed = '1';
+						delete input.dataset.reset;
 					});
-				}
-
-				const tabColorInput = document.getElementById('bulk-tab-bg-color');
-				if (tabColorInput) {
-					resetColorInput(tabColorInput);
-					tabColorInput.dataset.reset = '';
-					tabColorInput.addEventListener('input', () => {
-						tabColorInput.dataset.reset = '';
-					});
-				}
+				});
 
 				// Apply bulk feed settings
 				document.getElementById('apply-bulk-feed-settings')?.addEventListener('click', () => {
@@ -2819,9 +2813,11 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						limit: document.getElementById('bulk-feed-limit').value,
 						font_size: document.getElementById('bulk-feed-fontsize').value,
 						display_mode: document.getElementById('bulk-feed-display').value,
-						header_color: feedColorInput?.dataset.reset ? '' : feedColorInput.value,
 						max_height: document.getElementById('bulk-feed-maxheight').value
 					};
+
+					// Omitting an untouched swatch preserves each feed's saved header color.
+					if (feedColorInput.dataset.changed) settings.header_color = colorOverride(feedColorInput);
 
 					if (confirm([unlimitedWarning(settings.limit), tr.confirm_bulk_apply_feeds].filter(Boolean).join('\n\n'))) {
 						api(urls.bulkApplyFeeds, settings)
@@ -2830,7 +2826,6 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 									alert(tr.error_applying_settings || 'Error applying settings. Please try again.');
 									return;
 								}
-								if (feedColorInput) feedColorInput.dataset.reset = '';
 								alert(tr.bulk_apply_success_feeds);
 								location.reload();
 							});
@@ -2841,9 +2836,11 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 				document.getElementById('apply-bulk-tab-settings')?.addEventListener('click', () => {
 					const tabColorInput = document.getElementById('bulk-tab-bg-color');
 					const settings = {
-						num_columns: document.getElementById('bulk-tab-columns').value,
-						bg_color: tabColorInput?.dataset.reset ? '' : tabColorInput.value
+						num_columns: document.getElementById('bulk-tab-columns').value
 					};
+
+					// Omitting an untouched swatch preserves each tab's saved background. Empty resets it.
+					if (tabColorInput.dataset.changed) settings.bg_color = colorOverride(tabColorInput);
 
 					if (confirm(tr.confirm_bulk_apply_tabs)) {
 						api(urls.bulkApplyTabs, settings)
@@ -2852,7 +2849,6 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 									alert(tr.error_applying_settings || 'Error applying settings. Please try again.');
 									return;
 								}
-								if (tabColorInput) tabColorInput.dataset.reset = '';
 								alert(tr.bulk_apply_success_tabs);
 								location.reload();
 							});
@@ -2895,6 +2891,7 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 						const targetId = e.target.dataset.target;
 						const colorInput = document.getElementById(targetId);
 						if (colorInput) {
+							colorInput.dataset.changed = '1';
 							resetColorInput(colorInput);
 						}
 					});

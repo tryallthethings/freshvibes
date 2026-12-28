@@ -100,4 +100,9 @@ match ($request['action']) {
 	'layout' => $controller->saveLayoutAction(),
 	'single' => $controller->saveFeedSettingsAction(),
 	'bulk' => $controller->bulkApplyFeedSettingsAction(),
+	'bulkTabs' => $controller->bulkApplyTabSettingsAction(),
+	'initialize' => (static function () use ($controller): void {
+		(new ReflectionMethod($controller, 'initializeDefaultSettings'))->invoke($controller);
+		echo 'null';
+	})(),
 };

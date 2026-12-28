@@ -274,8 +274,52 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 			}
 		}
 
+		if (!$userConf->hasParam(FreshVibesViewExtension::LEGACY_COLORS_CLEARED_CONFIG_KEY)) {
+			$this->clearLegacyDefaultColors($feeds);
+			$userConf->_attribute(FreshVibesViewExtension::LEGACY_COLORS_CLEARED_CONFIG_KEY, true);
+			$configChanged = true;
+		}
+
 		if ($configChanged && !$userConf->save()) {
 			Minz_Log::warning('FreshVibesView: could not persist default settings for this user.');
+		}
+	}
+
+	/**
+	 * Drop the picker defaults that older versions stored as custom colors, in both view modes.
+	 *
+	 * They would otherwise keep overriding the theme. This runs once per user, so the same colors
+	 * chosen later are kept.
+	 */
+	private function clearLegacyDefaultColors(array $feeds): void {
+		$userConf = FreshRSS_Context::userConf();
+
+		foreach (['custom', 'categories'] as $mode) {
+			$keys = ConfigKeys::forMode($mode);
+
+			foreach ($feeds as $feed) {
+				$key = $keys->headerColor($feed->id());
+				if ($userConf->hasParam($key) && $userConf->attributeString($key) === FreshVibesViewExtension::LEGACY_DEFAULT_BG_COLOR) {
+					$userConf->_attribute($key, null);
+				}
+			}
+
+			if (!$userConf->hasParam($keys->layout())) {
+				continue;
+			}
+			$layout = $userConf->attributeArray($keys->layout()) ?? [];
+			foreach ($layout as &$tab) {
+				if (($tab['icon_color'] ?? '') === FreshVibesViewExtension::LEGACY_DEFAULT_ICON_COLOR) {
+					$tab['icon_color'] = '';
+				}
+				$key = $keys->tabBgColor((string)($tab['id'] ?? ''));
+				if ($userConf->hasParam($key) && $userConf->attributeString($key) === FreshVibesViewExtension::LEGACY_DEFAULT_BG_COLOR) {
+					$userConf->_attribute($key, null);
+					$userConf->_attribute($keys->tabFontColor((string)$tab['id']), null);
+				}
+			}
+			unset($tab);
+			$userConf->_attribute($keys->layout(), $layout);
 		}
 	}
 
@@ -1407,7 +1451,8 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 		header('Content-Type: application/json');
 
 		$numColumns = Minz_Request::paramInt('num_columns') ?: FreshVibesViewExtension::DEFAULT_TAB_COLUMNS;
-		$bgColor = Minz_Request::paramString('bg_color');
+		// Absent leaves every tab's color alone, empty resets it to the theme.
+		$bgColor = Minz_Request::paramStringNull('bg_color');
 		$fontColor = Minz_Request::paramString('font_color');
 
 		if ($numColumns < LayoutSchema::MIN_COLUMNS || $numColumns > LayoutSchema::MAX_COLUMNS) {
@@ -1415,7 +1460,7 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 			echo json_encode(['status' => 'error', 'message' => _t('ext.FreshVibesView.error_invalid_settings')]);
 			exit;
 		}
-		if (($bgColor !== '' && !Sanitizer::isHexColor($bgColor))
+		if (($bgColor !== null && $bgColor !== '' && !Sanitizer::isHexColor($bgColor))
 			|| ($fontColor !== '' && !Sanitizer::isHexColor($fontColor))) {
 			http_response_code(400);
 			echo json_encode(['status' => 'error', 'message' => _t('ext.FreshVibesView.error_invalid_settings')]);
@@ -1432,7 +1477,10 @@ class FreshExtension_freshvibes_Controller extends Minz_ActionController {
 				$tab['columns'] = LayoutSchema::redistributeColumns($tab, $numColumns);
 				$tab['num_columns'] = $numColumns;
 
-				if ($bgColor != '') {
+				if ($bgColor === '') {
+					$userConf->_attribute($keys->tabBgColor($tab['id']), null);
+					$userConf->_attribute($keys->tabFontColor($tab['id']), null);
+				} elseif ($bgColor !== null) {
 					$userConf->_attribute($keys->tabBgColor($tab['id']), $bgColor);
 					$actualFontColor = $fontColor ?: $this->getContrastColor($bgColor);
 					$userConf->_attribute($keys->tabFontColor($tab['id']), $actualFontColor);
