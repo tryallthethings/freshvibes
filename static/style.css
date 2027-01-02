@@ -797,6 +797,19 @@ input.tab-icon-input {
 	overflow-x: hidden;
 	scrollbar-width: thin;
 	scrollbar-color: var(--freshvibes-text-secondary) var(--freshvibes-background-secondary);
+	/* Skip layout and painting of feeds outside the window, which is most of the work with many feeds.
+	   Until a feed has been on screen, its height is estimated from its number of articles, so that the
+	   page keeps nearly the same length while scrolling. */
+	content-visibility: auto;
+	contain-intrinsic-height: auto calc(var(--freshvibes-entry-count, 1) * var(--freshvibes-entry-height, 2.1em) + 12px);
+}
+
+.freshvibes-container.display-compact {
+	--freshvibes-entry-height: 4.7em;
+}
+
+.freshvibes-container.display-detailed {
+	--freshvibes-entry-height: 7.3em;
 }
 
 /* Custom scrollbar styling */
