@@ -42,20 +42,20 @@
 	}
 }
 
-/* The text of a hovered entry slides away from the accent bar. */
+/* The text of a hovered entry slides away from the accent bar. Use transform, not left: animating left
+   redoes the page layout on every frame, which stutters with many feeds. Transforms have no effect on
+   inline elements, so in tiny mode the whole text block moves instead of its title and snippet. */
 @media (prefers-reduced-motion: no-preference) {
-	.freshvibes-view[data-animations="enabled"] .entry-title,
-	.freshvibes-view[data-animations="enabled"] .entry-snippet,
+	.freshvibes-view[data-animations="enabled"] .entry-main,
+	.freshvibes-view[data-animations="enabled"] .entry-header .entry-title,
 	.freshvibes-view[data-animations="enabled"] .entry-excerpt {
-		position: relative;
-		left: 0;
-		transition: left var(--freshvibes-entry-transition);
+		transition: transform var(--freshvibes-entry-transition);
 	}
 
-	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-title,
-	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-snippet,
+	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-main,
+	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-header .entry-title,
 	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-excerpt {
-		left: 4px;
+		transform: translateX(4px);
 	}
 }
 
