@@ -42,20 +42,20 @@
 	}
 }
 
-/* The text of a hovered entry slides away from the accent bar. */
+/* The text of a hovered entry slides away from the accent bar. Use transform, not left: animating left
+   redoes the page layout on every frame, which stutters with many feeds. Transforms have no effect on
+   inline elements, so in tiny mode the whole text block moves instead of its title and snippet. */
 @media (prefers-reduced-motion: no-preference) {
-	.freshvibes-view[data-animations="enabled"] .entry-title,
-	.freshvibes-view[data-animations="enabled"] .entry-snippet,
+	.freshvibes-view[data-animations="enabled"] .entry-main,
+	.freshvibes-view[data-animations="enabled"] .entry-header .entry-title,
 	.freshvibes-view[data-animations="enabled"] .entry-excerpt {
-		position: relative;
-		left: 0;
-		transition: left var(--freshvibes-entry-transition);
+		transition: transform var(--freshvibes-entry-transition);
 	}
 
-	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-title,
-	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-snippet,
+	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-main,
+	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-header .entry-title,
 	.freshvibes-view[data-animations="enabled"] .entry-item:hover .entry-excerpt {
-		left: 4px;
+		transform: translateX(4px);
 	}
 }
 
@@ -797,6 +797,19 @@ input.tab-icon-input {
 	overflow-x: hidden;
 	scrollbar-width: thin;
 	scrollbar-color: var(--freshvibes-text-secondary) var(--freshvibes-background-secondary);
+	/* Skip layout and painting of feeds outside the window, which is most of the work with many feeds.
+	   Until a feed has been on screen, its height is estimated from its number of articles, so that the
+	   page keeps nearly the same length while scrolling. */
+	content-visibility: auto;
+	contain-intrinsic-height: auto calc(var(--freshvibes-entry-count, 1) * var(--freshvibes-entry-height, 2.1em) + 12px);
+}
+
+.freshvibes-container.display-compact {
+	--freshvibes-entry-height: 4.7em;
+}
+
+.freshvibes-container.display-detailed {
+	--freshvibes-entry-height: 7.3em;
 }
 
 /* Custom scrollbar styling */

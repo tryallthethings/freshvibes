@@ -1134,6 +1134,8 @@ function initializeDashboard(freshvibesView, urls, settings, csrfToken) {
 					ul.appendChild(createEntryItem(entry, feed));
 				});
 				contentDiv.appendChild(ul);
+				// The stylesheet estimates the height of feeds that are not on screen from this.
+				contentDiv.style.setProperty('--freshvibes-entry-count', feed.entries.length);
 			} else {
 				const p = document.createElement('p');
 				p.className = 'no-entries';
