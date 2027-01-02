@@ -80,7 +80,7 @@ Both modes can be shown as horizontal tabs or as vertical sections below each ot
 ## 📋 Requirements
 
 - FreshRSS 1.27.0 or higher
-- PHP 8.1 or higher, with the `dom`, `json`, `libxml`, `mbstring` and `pcre` extensions
+- PHP 8.1 or higher (current FreshRSS versions require PHP 8.2 or higher), with the `dom`, `json`, `libxml`, `mbstring` and `pcre` extensions
 - Modern web browser with JavaScript enabled
 
 ## 🚀 Installation

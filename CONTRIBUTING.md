@@ -60,7 +60,7 @@ dark mode enabled. Then disable automatic dark mode while the browser still pref
 
 ## Supported PHP versions
 
-The declared minimum is PHP 8.1, matching FreshRSS's own. CI runs 8.1 through 8.5 because the
+The declared minimum is PHP 8.1, matching the oldest supported FreshRSS version (1.27.0). CI runs 8.1 through 8.5 because the
 sanitizer takes different paths on either side of 8.4: `Dom\HTMLDocument` where it exists, and
 `DOMDocument` otherwise. Both need to stay covered.
 
