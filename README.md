@@ -1,8 +1,21 @@
 # FreshVibes: an iGoogle / Netvibes-like extension for FreshRSS
 
 A modern, customizable dashboard view extension for [FreshRSS](https://freshrss.org/) that looks and feels like iGoogle / NetVibes.  
-With the recent shutdown of Netvibes, I was looking for an alternative. FreshRSS was recommended to me, but it unfortunately lacked the dashboard I was used to. So I created my own extension that brings the functionality to FreshRSS.
-<br /><br />
+When Netvibes shut down, I was looking for an alternative. FreshRSS was recommended to me, but it unfortunately lacked the dashboard I was used to. So I created my own extension that brings the functionality to FreshRSS.
+
+## Table of Contents
+
+- [Features](#-features)
+- [Requirements](#-requirements)
+- [Installation](#-installation)
+- [Updating](#-updating)
+- [Usage](#-usage)
+- [Configuration](#️-configuration)
+- [Contributing](#-contributing)
+- [Issues](#-issues)
+- [Acknowledgments](#-acknowledgments)
+
+<br />
 
 <p align="center">
     <b>Dashboard in dark and category tabs mode</b>
@@ -40,7 +53,7 @@ Both modes can be shown as horizontal tabs or as vertical sections below each ot
     - Custom icons/emojis for each tab
     - Configurable background colors with automatic contrast adjustment
     - Rename tabs with double-click
-    - Unique URL slugs allow linking directly to specific tabs
+    - Every tab has its own URL, so you can link to it or bookmark it
  
 <img src="https://github.com/user-attachments/assets/848771d7-4ef9-4b02-a7c1-75a98e7c37b2" width="400px" alt="Tab customization options screenshot">
 
@@ -48,8 +61,9 @@ Both modes can be shown as horizontal tabs or as vertical sections below each ot
     - Adjust the number of articles shown for each feed and freely size the feed height
     - Multiple font sizes for each feed
     - Custom header colors for each feed
-    - Different feed entry display modes (tiny, compact, detailed), relative and absolute feed entry post date / time option
-    - Mark feed entries read / unread and favorite them via buttons shown on hover, always or never
+    - Three display modes for entries: tiny, compact and detailed
+    - Absolute or relative dates, e.g. "5 minutes ago"
+    - Buttons to mark entries as read / unread or as favorite, shown always, on hover or never
  
 <img src="https://github.com/user-attachments/assets/2e0ad702-6657-4f7b-a514-322ed66032ce" width="400px" alt="Feed customization options screenshot">
 
@@ -58,7 +72,7 @@ Both modes can be shown as horizontal tabs or as vertical sections below each ot
 
 ### User Experience
 - **Article Preview Modal**: Quickly peek into any article with a modal, or open the original article directly
-- **Auto-refresh**: Optional AJAX-powered auto-refresh
+- **Auto-refresh**: Optionally update the dashboard automatically, without reloading the page
 - **Responsive Design**: Partly mobile-optimized layout
 - **Multi-language Support**: Available in many languages. English, German and French are currently maintained, the rest is machine translated. If you want to help, check [Contributing](#-contributing).
 - And a lot more options to customize your experience
@@ -92,17 +106,13 @@ git clone https://github.com/tryallthethings/freshvibes.git
 
 Your layout and settings are stored in your FreshRSS user configuration, not in the extension folder, so they are kept when you update.
 
-1. Read the [release notes](https://github.com/tryallthethings/freshvibes/releases) of all versions since yours. They mention changed requirements and anything you need to do. If a new version requires a newer FreshRSS version, update FreshRSS first.
-2. Replace the extension files, using the same method as for the installation:
-    - **Release .ZIP file**: Download the new version, delete your existing FreshVibes folder in `extensions` and install the new version as described in [Installation](#-installation). If you want to keep a backup of the old version, store it outside the `extensions` folder, because two copies in there cause a PHP error.
-    - **git**: Pull the latest changes. This gives you the current state of the `main` branch, which can be newer than the latest release.
-      ```bash
-      cd /path/to/freshrss/extensions/freshvibes
-      git pull
-      ```
-3. Reload FreshRSS in your browser. The installed version is shown when you open the settings of "Fresh Vibes View" under **Configuration** → **Extensions**.
+1. Check the [release notes](https://github.com/tryallthethings/freshvibes/releases) for changed requirements. If a newer FreshRSS version is required, update FreshRSS first.
+2. Replace the extension files, depending on how you installed FreshVibes:
+    - **Release .ZIP file**: Delete the `freshvibes` folder in `extensions`, then download and extract the new version as described in [Installation](#-installation).
+    - **git**: Run `git pull` in the `freshvibes` folder. This gives you the latest state of the `main` branch, which can be newer than the latest release.
+3. Reload FreshRSS in your browser. To check the installed version, open the settings of "Fresh Vibes View" under **Configuration** → **Extensions**.
 
-You don't need to disable the extension before updating.
+If you want to keep a backup of the old version, store it outside the `extensions` folder. Two copies in there cause an error.
 
 ## 🎯 Usage
 
@@ -114,6 +124,7 @@ You don't need to disable the extension before updating.
 ### Managing Tabs
 - **Add Tab**: Click the **+** button (only available in custom tabs dashboard mode)
 - **Rename Tab**: Double-click the tab name (only available in custom tabs dashboard mode)
+- **Delete Tab**: Click the **▾** arrow, then **Delete tab** (only available in custom tabs dashboard mode). Its feeds are moved to your first tab
 - **Reorder Tabs**: Drag a tab to a new position (in category tabs mode, enable **Allow category reordering** first)
 - **Mark as Read**: Click the unread count of a tab to mark all of its entries as read
 - **Configure Tab**: Click the **▾** arrow to access:
@@ -123,7 +134,7 @@ You don't need to disable the extension before updating.
 - **Bulk Settings**: Click the **//** button next to the tabs to change or reset all feeds or tabs at once
 
 ### Configuring Feeds
-- Click the gear icon on any feed to adjust its article limit, font size, display mode, header color and height
+- Click the **⚙️** icon on any feed to adjust its article limit, font size, display mode, header color and height
 - Drag feeds between columns to reorganize them, or move them to another tab via the feed settings (custom tabs dashboard mode only)
 - Click the unread count of a feed to mark all of its entries as read
 
