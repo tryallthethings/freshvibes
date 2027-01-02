@@ -2,6 +2,7 @@ name: Release zip
 
 # Builds freshvibes-<version>.zip from the released tag and attaches it to the release.
 # What goes in is controlled by the export-ignore entries in .gitattributes.
+# Everything sits in a freshvibes/ folder, so the zip can be extracted straight into extensions/.
 on:
   release:
     types: [ published ]
@@ -32,7 +33,7 @@ jobs:
 
     - name: Build zip
       run: |
-        git archive --format=zip --output="freshvibes-$TAG.zip" HEAD
+        git archive --format=zip --prefix=freshvibes/ --output="freshvibes-$TAG.zip" HEAD
         unzip -l "freshvibes-$TAG.zip"
 
     - name: Attach zip to the release
